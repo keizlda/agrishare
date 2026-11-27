@@ -51,8 +51,11 @@ const TARGETS = [
 
 export default function AnnouncementModal({ announcement, barangays: barangaysProp, onClose, onSaved }) {
   const editing = !!announcement;
-  // "post" (a regular post) or "schedule" (a distribution's schedule).
-  const [kind, setKind] = useState(announcement?.linkedDistributionId ? "schedule" : "post");
+  // "post" (a regular post), or "schedule" when editing a distribution's
+  // schedule post made earlier. New schedules are posted by themselves when
+  // a distribution is saved (for its tagged farmers), so there's no choice
+  // of type for a new post.
+  const kind = announcement?.linkedDistributionId ? "schedule" : "post";
   const [distributions, setDistributions] = useState(null);
   const [eventId, setEventId] = useState(announcement?.linkedDistributionId ? String(announcement.linkedDistributionId) : "");
   const [tagged, setTagged] = useState(null); // the distribution's tagged farmers
@@ -290,28 +293,6 @@ export default function AnnouncementModal({ announcement, barangays: barangaysPr
             <div className="agri-post-author">
               <img src={maoSeal} alt="" className="agri-post-avatar" />
               <div className="agri-post-author-name">MAO Labangan</div>
-            </div>
-
-            <div className="agri-post-field">
-              <div className="agri-form-label" id="post-kind">Type of post</div>
-              <div className="agri-post-switch" role="radiogroup" aria-labelledby="post-kind">
-                {[["post", "Announcement"], ["schedule", "Distribution schedule"]].map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === value}
-                    className={kind === value ? "on" : ""}
-                    onClick={() => {
-                      setKind(value);
-                      setErrors({});
-                    }}
-                    disabled={saving}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {schedule ? (
