@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 
-const SELECT = "lgu_name, system_name, address, contact_number, email, fiscal_year";
+const SELECT = "lgu_name, system_name, address, contact_number, email, fiscal_year, duplicate_location_radius_m";
 
 function mapSettings(row) {
   return {
@@ -10,6 +10,9 @@ function mapSettings(row) {
     contactNumber: row.contact_number,
     email: row.email,
     fiscalYear: row.fiscal_year,
+    // Proof of planting this close (meters) to another farmer's farm or
+    // submission is marked "Possible duplicate location".
+    duplicateRadiusM: row.duplicate_location_radius_m ?? 50,
   };
 }
 
@@ -32,6 +35,7 @@ export async function updateOrgSettings(fields) {
       contact_number: fields.contactNumber,
       email: fields.email,
       fiscal_year: fields.fiscalYear,
+      duplicate_location_radius_m: Number(fields.duplicateRadiusM),
       updated_by: auth?.user?.id ?? null,
     })
     .eq("id", true)

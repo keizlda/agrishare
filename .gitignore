@@ -59,3 +59,5 @@ lerna-debug.log*
 # Farmers' Association President sign-ins (temporary passwords)
 backend/scripts/fa-president-logins.dev.csv
 backend/scripts/fa-president-logins.csv
+# Duplicate-farm test data on the development database
+backend/scripts/duplicate-farms.ledger.dev.json

@@ -80,6 +80,11 @@ AGRISHARE_DB=dev node backend/scripts/seed-test-data.mjs
 # mobile logins). --remove takes them out again.
 node backend/scripts/seed-barangay-sample.mjs
 
+# Possible duplicate farm land (dev only): Rey Cabiling and Meghan Pelaez
+# with the same land in Upper Sang-an, and proofs of planting 20 m / 80 m /
+# 23 m apart. --remove takes them out again.
+node backend/scripts/seed-duplicate-farms.mjs
+
 # Look at data
 AGRISHARE_DB=dev node backend/scripts/db-query.mjs "select * from barangays"
 ```

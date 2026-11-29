@@ -17,7 +17,7 @@ const SELECT = `
   household_head, household_members, org_affiliation, association_id, status, created_at,
   profiles!profile_id ( avatar_url, role ),
   addresses ( street, sitio_id, barangay, barangay_id, municipality, province ),
-  farm_parcels ( farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, crops ( crop_type, crop_type_id ) ),
+  farm_parcels ( farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, farm_latitude, farm_longitude, farm_location_source, farm_location_set_at, crops ( crop_type, crop_type_id ) ),
   farmer_types ( id, name, sort_order )
 `;
 
@@ -117,6 +117,12 @@ function mapFarmer(row) {
     farmSize: parcel?.farm_size_hectares != null ? Number(parcel.farm_size_hectares) : 0,
     farmLocation: parcel?.farm_location ?? "",
     farmSitioId: parcel?.sitio_id ?? null,
+    // The farm's GPS point: from the first approved proof of planting, or
+    // set by the MAO Admin ("proof_of_planting" | "admin").
+    farmLatitude: parcel?.farm_latitude != null ? Number(parcel.farm_latitude) : null,
+    farmLongitude: parcel?.farm_longitude != null ? Number(parcel.farm_longitude) : null,
+    farmPointSource: parcel?.farm_location_source ?? null,
+    farmPointSetAt: parcel?.farm_location_set_at ?? null,
     ownershipType: parcel?.ownership_type ?? "",
     pcicInsured: pcicLabel(parcel?.is_pcic_insured),
     livestockDetails: parcel?.livestock_details ?? "",
@@ -199,7 +205,54 @@ function toSavePayload(form) {
     ownership_type: form.ownershipType || null,
     is_pcic_insured: pcicDbValue(form.pcicInsured),
     farmer_type_ids: (form.typeIds ?? []).map(Number),
+    // Blank = no point (both or neither; the database checks them).
+    farm_latitude: String(form.farmLatitude ?? "").trim(),
+    farm_longitude: String(form.farmLongitude ?? "").trim(),
+    // Saving a possible duplicate farm anyway: why (kept and logged).
+    ...(form.landDuplicateReason ? { land_duplicate_reason: form.landDuplicateReason } : {}),
   };
+}
+
+// ---- Possible duplicate farm land (MAO Admin) ----
+const mapLandMatch = (m) => ({
+  farmerId: Number(m.farmer_id),
+  name: m.full_name,
+  rsbsaNo: m.rsbsa_no,
+  farmSize: m.farm_size != null ? Number(m.farm_size) : null,
+  score: m.score,
+  level: m.level, // "high" | "medium"
+  reasons: m.reasons ?? [],
+  reviewed: !!m.reviewed,
+});
+
+// The form's farm compared with the barangay's other Active farmers:
+// High / Medium matches, highest first (`reviewed`: already decided).
+export async function checkFarmDuplicates(form, farmerId = null) {
+  const { data, error } = await supabase.rpc("check_farm_duplicates", { p_farmer_id: farmerId, p_farmer: toSavePayload(form) });
+  if (error) throw error;
+  return (data ?? []).map(mapLandMatch);
+}
+
+// Every possible duplicate pair not decided yet, highest first.
+export async function listPossibleDuplicateFarms() {
+  const { data, error } = await supabase.rpc("list_possible_duplicate_farms");
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    key: `${r.farmer_a}-${r.farmer_b}`,
+    a: { id: Number(r.farmer_a), name: r.name_a, rsbsaNo: r.rsbsa_a },
+    b: { id: Number(r.farmer_b), name: r.name_b, rsbsaNo: r.rsbsa_b },
+    barangayId: r.barangay_id,
+    barangay: r.barangay ?? "",
+    score: r.score,
+    level: r.level,
+    reasons: r.reasons ?? [],
+  }));
+}
+
+// "Not a duplicate" (an optional note); logged in the Activity Log.
+export async function dismissDuplicateFarm(farmerA, farmerB, reason = "") {
+  const { error } = await supabase.rpc("dismiss_duplicate_farm", { p_farmer_a: farmerA, p_farmer_b: farmerB, p_reason: reason.trim() || null });
+  if (error) throw error;
 }
 
 async function readFarmer(farmerId) {

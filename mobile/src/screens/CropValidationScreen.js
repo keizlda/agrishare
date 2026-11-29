@@ -258,7 +258,7 @@ export default function CropValidationScreen({ navigation, route }) {
   async function performSubmit() {
     setSubmitting(true);
     try {
-      await submitCropValidation({
+      const saved = await submitCropValidation({
         farmerId: farmer.farmerId,
         photoPath,
         latitude: location.latitude,
@@ -266,7 +266,13 @@ export default function CropValidationScreen({ navigation, route }) {
         gpsAccuracyMeters: location.accuracy,
         remarks: remarks || `${cropType} · ${areaPlanted} ha · planted ${formatDate(plantingIso)}`,
       });
-      setFlash(prev ? "Proof of planting resubmitted for review." : "Proof of planting sent for review by the MAO.");
+      setFlash(
+        saved.duplicateLocation
+          ? "Submitted. This location is very close to another registered farm, so the MAO will review it carefully."
+          : prev
+            ? "Proof of planting resubmitted for review."
+            : "Proof of planting sent for review by the MAO."
+      );
       backToValidation(navigation);
     } catch (err) {
       Alert.alert("Not submitted", friendlyError(err, "Your proof of planting couldn't be submitted. Please try again."));

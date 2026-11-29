@@ -2,9 +2,13 @@ import { supabase } from "../supabaseClient.js";
 
 const SELECT = `
   validation_id, farmer_id, photo_url, latitude, longitude, gps_accuracy_meters,
-  captured_at, status, remarks, reviewed_by, reviewed_at, created_at,
+  captured_at, status, remarks, reviewed_by, reviewed_at, created_at, duplicate_location,
   crop:crops ( crop_type, area_planted ),
-  farmers (
+  location_matches:crop_validation_location_matches!crop_validation_location_matches_validation_id_fkey (
+    distance_m, source, other_validation_id, other_farmer_id, other_latitude, other_longitude,
+    other:farmers!crop_validation_location_matches_other_farmer_id_fkey ( first_name, surname, rsbsa_no )
+  ),
+  farmers!crop_validations_farmer_id_fkey (
     farmer_id, rsbsa_no, surname, first_name, sex, birth_date, contact_no, status, deleted_at,
     addresses ( street, barangay, barangay_id, municipality, province ),
     farm_parcels ( farm_location, farm_size_hectares, ownership_type, crops ( crop_type ) ),
@@ -38,6 +42,22 @@ function mapSubmission(row) {
     remarks: row.remarks ?? "",
     reviewedBy: row.reviewer?.full_name ?? null,
     reviewedAt: row.reviewed_at,
+    // Within the set distance of another farmer's farm or proof of
+    // planting: the nearest first. `otherName` is empty when the other
+    // farmer is in a barangay this account can't see.
+    duplicateLocation: !!row.duplicate_location,
+    locationMatches: (row.location_matches ?? [])
+      .map((m) => ({
+        distanceM: Number(m.distance_m),
+        source: m.source, // "farm" | "submission"
+        otherValidationId: m.other_validation_id,
+        otherFarmerId: m.other_farmer_id,
+        otherName: m.other ? `${m.other.first_name} ${m.other.surname}` : "",
+        otherRsbsa: m.other?.rsbsa_no ?? "",
+        latitude: Number(m.other_latitude),
+        longitude: Number(m.other_longitude),
+      }))
+      .sort((a, b) => a.distanceM - b.distanceM),
     farmer: farmer
       ? {
           id: farmer.farmer_id,

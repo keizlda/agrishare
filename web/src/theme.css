@@ -4886,3 +4886,195 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
 .agri-password-reminder .btn {
   white-space: nowrap;
 }
+
+/* Possible duplicate farm (Add/Edit Farmer). */
+.agri-land-dup {
+  border: 1px solid var(--agri-orange-text);
+  background: var(--agri-orange-bg);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  font-size: 0.85rem;
+}
+.agri-land-dup-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--agri-orange-text);
+}
+.agri-land-dup-head svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.agri-land-dup-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 12px;
+}
+.agri-land-dup-list li {
+  background: var(--agri-card);
+  border: 1px solid var(--agri-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.agri-land-dup-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.agri-land-dup-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+.agri-land-dup-reasons {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--agri-text-muted, #5b6660);
+}
+.agri-land-dup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Farm GPS location (latitude, longitude). */
+.agri-farm-point {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.agri-farm-point input {
+  min-width: 0;
+}
+
+/* Possible duplicate farms list. */
+.agri-dup-farmer + .agri-dup-farmer {
+  margin-top: 4px;
+}
+
+/* Possible duplicate location (proof of planting). */
+.agri-dup-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--agri-red-bg);
+  color: var(--agri-red);
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.agri-dup-filter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--agri-border);
+  border-radius: 8px;
+  background: var(--agri-card);
+  color: var(--agri-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.agri-dup-filter.on {
+  border-color: var(--agri-red);
+  background: var(--agri-red-bg);
+  color: var(--agri-red);
+}
+.agri-dup-filter-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--agri-red);
+  color: #fff;
+  font-size: 0.7rem;
+  text-align: center;
+}
+.agri-dup-location {
+  border: 1px solid var(--agri-red);
+  background: var(--agri-red-bg);
+  color: var(--agri-text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 0.84rem;
+}
+.agri-dup-location-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--agri-red);
+  margin-bottom: 4px;
+}
+.agri-dup-location-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 4px;
+}
+.agri-dup-location-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 3px 0;
+}
+.agri-dup-location-own {
+  font-size: 0.8rem;
+}
+.agri-location-map {
+  z-index: 0;
+}
+.agri-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.74rem;
+  color: var(--agri-text-muted);
+}
+.agri-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.agri-map-legend .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--agri-border);
+}
+.agri-map-legend .dot.red { background: var(--agri-red); }
+.agri-map-legend .dot.blue { background: var(--agri-blue); }
+.agri-map-legend .ring {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--agri-red);
+}
+table.agri-table.agri-dup-farms td {
+  white-space: normal;
+  vertical-align: top;
+}
+.agri-dup-farms .agri-dup-farmer .agri-muted {
+  font-size: 0.75rem;
+}
+.agri-dup-farms .agri-dup-why {
+  font-size: 0.8rem;
+  min-width: 220px;
+}
+table.agri-table.agri-dup-farms td:first-child {
+  min-width: 230px;
+}
+.agri-dup-farms .agri-dup-farmer .btn {
+  text-align: left;
+}
+.agri-dup-farms .agri-dup-farmer .agri-muted {
+  white-space: nowrap;
+}

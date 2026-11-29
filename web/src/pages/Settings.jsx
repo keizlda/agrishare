@@ -78,6 +78,7 @@ function GeneralInformation() {
   }
 
   const [contactError, setContactError] = useState("");
+  const [radiusError, setRadiusError] = useState("");
 
   async function handleSave(e) {
     e.preventDefault();
@@ -85,6 +86,12 @@ function GeneralInformation() {
       setContactError(CONTACT_ERROR);
       return;
     }
+    const radius = Number(form.duplicateRadiusM);
+    if (!Number.isInteger(radius) || radius < 10 || radius > 1000) {
+      setRadiusError("Enter a whole number of meters from 10 to 1,000.");
+      return;
+    }
+    setRadiusError("");
     setContactError("");
     setSaving(true);
     try {
@@ -140,6 +147,22 @@ function GeneralInformation() {
               <select className="form-select" value={form.fiscalYear} onChange={(e) => update("fiscalYear", e.target.value)}>
                 <option>2023</option><option>2024</option><option>2025</option>
               </select>
+            </Field>
+            <Field label="Duplicate location distance (meters)" col={6}>
+              <input
+                type="number"
+                min={10}
+                max={1000}
+                step={1}
+                className={`form-control${radiusError ? " is-invalid" : ""}`}
+                value={form.duplicateRadiusM}
+                onChange={(e) => { update("duplicateRadiusM", e.target.value); setRadiusError(""); }}
+              />
+              {radiusError ? (
+                <div style={{ color: "var(--agri-red)", fontSize: "0.72rem", marginTop: 4 }}>{radiusError}</div>
+              ) : (
+                <div className="agri-field-hint">Proof of planting this close to another farmer&apos;s farm is marked &ldquo;Possible duplicate location&rdquo; for review. Default 50.</div>
+              )}
             </Field>
           </div>
           <button type="submit" className="btn btn-agri-primary d-flex align-items-center gap-2 mt-4" disabled={saving}>

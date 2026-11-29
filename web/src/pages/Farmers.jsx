@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { Copy, KeyRound, Pencil, Plus, Power, Printer, Search, Trash2, Users, X } from "lucide-react";
+import { Copy, KeyRound, MapPinned, Pencil, Plus, Power, Printer, Search, Trash2, Users, X } from "lucide-react";
 import Pill from "../components/ui/Pill.jsx";
 import FarmerAvatar from "../components/ui/FarmerAvatar.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
@@ -9,6 +9,8 @@ import EmptyState from "../components/ui/EmptyState.jsx";
 import RowActionsMenu from "../components/ui/RowActionsMenu.jsx";
 import DateInput from "../components/ui/DateInput.jsx";
 import FarmerProfileDrawer from "../components/farmers/FarmerProfileDrawer.jsx";
+import LandDuplicatePanel, { MAX_LAND_REASON } from "../components/farmers/LandDuplicatePanel.jsx";
+import DuplicateFarmsModal from "../components/farmers/DuplicateFarmsModal.jsx";
 import ListPicker from "../components/lists/ListPicker.jsx";
 import ManageSitiosModal from "../components/lists/ManageSitiosModal.jsx";
 import { TypeChecklist, TypeChips } from "../components/farmers/FarmerTypes.jsx";
@@ -28,6 +30,7 @@ import { friendlyError } from "../lib/friendlyError.js";
 import { CONTACT_ERROR, CONTACT_PLACEHOLDER, contactInput, isValidContact } from "../lib/contact.js";
 import { rowActionsCellProps, rowLinkProps } from "../lib/rowLink.js";
 import {
+  checkFarmDuplicates,
   checkLoginIdAvailable,
   createFarmer,
   deleteFarmer,
@@ -90,6 +93,8 @@ const EMPTY_FORM = {
   farmSize: "",
   farmSitioId: "",
   farmLocationLegacy: "",
+  farmLatitude: "",
+  farmLongitude: "",
   ownershipType: "",
   pcicInsured: "",
   associationId: "",
@@ -129,6 +134,8 @@ function farmerToForm(f, lists) {
     farmSize: f.farmSize ?? "",
     farmSitioId: farm.id,
     farmLocationLegacy: farm.legacy,
+    farmLatitude: f.farmLatitude != null ? String(f.farmLatitude) : "",
+    farmLongitude: f.farmLongitude != null ? String(f.farmLongitude) : "",
     ownershipType: f.ownershipType || "",
     pcicInsured: f.pcicInsured || "",
     associationId: assoc.id,
@@ -260,6 +267,19 @@ function cleanFarmerForm(form) {
   };
 }
 
+// The farm's GPS point (optional): both numbers or neither, in the
+// Philippines.
+const COORD = /^-?\d{1,3}(\.\d{1,7})?$/;
+function farmPointError(lat, lng) {
+  const a = String(lat ?? "").trim();
+  const b = String(lng ?? "").trim();
+  if (!a && !b) return null;
+  if (!a || !b) return "Enter both the latitude and the longitude, or leave both blank.";
+  if (!COORD.test(a) || !COORD.test(b)) return "Enter the latitude and longitude as numbers, e.g. 7.8650 and 123.5170.";
+  if (!(Number(a) >= 4 && Number(a) <= 22 && Number(b) >= 116 && Number(b) <= 127)) return "Enter a farm location in the Philippines (latitude 4 to 22, longitude 116 to 127).";
+  return null;
+}
+
 function validateFarmerForm(form, { editing = false } = {}) {
   const errors = {};
   const trimmedRsbsa = form.rsbsaNo.trim();
@@ -297,6 +317,8 @@ function validateFarmerForm(form, { editing = false } = {}) {
   if (!form.ownershipType) errors.ownershipType = "Choose the ownership / tenurial status.";
   if (!form.pcicInsured) errors.pcicInsured = "Choose whether the farm is PCIC insured.";
   if (editing && !form.status) errors.status = "Choose a status.";
+  const pointError = farmPointError(form.farmLatitude, form.farmLongitude);
+  if (pointError) errors.farmPoint = pointError;
 
   return errors;
 }
@@ -333,6 +355,21 @@ export default function Farmers() {
     }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
+
+  // /farmers?farmer=<id> opens that farmer's profile (links from the
+  // duplicate-farm warning and the Validation page).
+  const [dupFarmsOpen, setDupFarmsOpen] = useState(false);
+  const wantedFarmer = searchParams.get("farmer");
+  useEffect(() => {
+    if (!wantedFarmer || !farmers.length) return;
+    const f = farmers.find((x) => String(x.id) === wantedFarmer);
+    if (f) setViewing(f);
+    setSearchParams((p) => {
+      p.delete("farmer");
+      return p;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedFarmer, farmers]);
 
   // Deep-link support: the Validation page's "View full profile" / "Open
   // farmer record" links navigate here with a preset search term.
@@ -453,7 +490,12 @@ export default function Farmers() {
           </select>
 
           {isMAO && (
-            <button className="btn btn-agri-primary ms-auto d-flex align-items-center gap-2 text-nowrap" onClick={() => setModal({ mode: "add" })}>
+            <button type="button" className="btn btn-outline-secondary ms-auto d-flex align-items-center gap-2 text-nowrap" onClick={() => setDupFarmsOpen(true)}>
+              <MapPinned size={16} /> Possible duplicate farms
+            </button>
+          )}
+          {isMAO && (
+            <button className="btn btn-agri-primary d-flex align-items-center gap-2 text-nowrap" onClick={() => setModal({ mode: "add" })}>
               <Plus size={16} /> Add Farmer
             </button>
           )}
@@ -528,6 +570,19 @@ export default function Farmers() {
         <FarmerProfileDrawer farmer={viewing} showAccount={isMAO} onClose={() => setViewing(null)} />
       )}
 
+      {dupFarmsOpen && (
+        <DuplicateFarmsModal
+          barangayFilter={barangayFilter}
+          onClose={() => setDupFarmsOpen(false)}
+          onView={(id) => {
+            const f = farmers.find((x) => x.id === id);
+            if (f) {
+              setDupFarmsOpen(false);
+              setViewing(f);
+            }
+          }}
+        />
+      )}
       {modal && (
         <FarmerModal
           mode={modal.mode}
@@ -707,6 +762,16 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
   // same match goes ahead.
   const [similar, setSimilar] = useState(null);
   const [deletedDuplicate, setDeletedDuplicate] = useState(null);
+  // Possible duplicate farm land: the matches not decided yet, the reason
+  // to save anyway, and the "Check for duplicates" result.
+  const [landMatches, setLandMatches] = useState(null);
+  const [landReason, setLandReason] = useState("");
+  const [landError, setLandError] = useState("");
+  const [checkNote, setCheckNote] = useState("");
+  const landRef = useRef(null);
+  useEffect(() => {
+    if (landMatches?.length) landRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [landMatches]);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   // Blocks a second Save while the first is still running (the duplicate
@@ -717,7 +782,44 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
-    setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
+    setErrors((e) => (e[field] || ((field === "farmLatitude" || field === "farmLongitude") && e.farmPoint) ? { ...e, [field]: undefined, ...(field.startsWith("farmL") ? { farmPoint: undefined } : {}) } : e));
+    setCheckNote("");
+  }
+
+  // The land check: High / Medium matches not decided yet (null when the
+  // check couldn't run — the save itself checks again).
+  async function landCheck(cleanForm) {
+    try {
+      const matches = await checkFarmDuplicates(cleanForm, mode === "edit" ? farmer.id : null);
+      return matches.filter((m) => !m.reviewed);
+    } catch {
+      return null;
+    }
+  }
+
+  // "Check for duplicates": the person and land checks, without saving.
+  async function checkOnly() {
+    if (savingRef.current) return;
+    setFormError("");
+    setDuplicate(null);
+    setCheckNote("");
+    const fieldErrors = validateFarmerForm(form, { editing: mode === "edit" });
+    setErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) return;
+    const cleanForm = cleanFarmerForm(form);
+    const excludeId = mode === "edit" ? farmer.id : null;
+    const match = findDuplicateFarmer(farmers, cleanForm, excludeId);
+    if (match) return setDuplicate(match);
+    const near = findSimilarFarmer(farmers, cleanForm, excludeId);
+    if (near) setSimilar(near);
+    savingRef.current = true;
+    setSaving(true);
+    const land = await landCheck(cleanForm);
+    savingRef.current = false;
+    setSaving(false);
+    if (land === null) return setFormError("Couldn't check for duplicates right now. Please try again.");
+    setLandMatches(land.length ? land : null);
+    if (!land.length && !near) setCheckNote("No possible duplicates found: no other farmer has this name and birth date, and no farm in the barangay looks like this one.");
   }
   // A list field: choosing (or clearing) an entry drops the older text.
   function pickFrom(field, legacyField) {
@@ -727,21 +829,34 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
     };
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  async function handleSubmit(e, opts = {}) {
+    e?.preventDefault?.();
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      await submit();
+      await submit(opts);
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   }
 
-  async function submit() {
+  // "Save anyway" on a possible duplicate farm: with the reason.
+  function saveAnyway() {
+    const reason = landReason.trim();
+    if (!reason) {
+      setLandError("Give a reason to save anyway, e.g. Tenant on part of the land.");
+      return;
+    }
+    if (reason.length > MAX_LAND_REASON) return setLandError(`Keep the reason to ${MAX_LAND_REASON} characters or fewer.`);
+    handleSubmit(null, { landReason: reason });
+  }
+
+  async function submit({ landReason: reason = "" } = {}) {
     setFormError("");
+    setCheckNote("");
+    setLandError("");
     setDuplicate(null);
     setDeletedDuplicate(null);
 
@@ -762,6 +877,16 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
       setSimilar(near);
       return;
     }
+
+    // The land check (unless saving anyway with a reason).
+    if (!reason && (cleanForm.status || "Active") === "Active") {
+      const land = await landCheck(cleanForm);
+      if (land?.length) {
+        setLandMatches(land);
+        return;
+      }
+    }
+    if (reason) cleanForm.landDuplicateReason = reason;
 
     const rsbsaTrimmed = cleanForm.rsbsaNo;
     const rsbsaChanged = rsbsaTrimmed !== (mode === "edit" ? farmer.rsbsaNo : null);
@@ -855,6 +980,19 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
               {formError}
             </div>
           )}
+          {landMatches?.length > 0 && (
+            <LandDuplicatePanel
+              ref={landRef}
+              matches={landMatches}
+              reason={landReason}
+              onReason={(v) => { setLandReason(v); setLandError(""); }}
+              error={landError}
+              saving={saving}
+              onCancel={() => { setLandMatches(null); setLandError(""); }}
+              onSaveAnyway={saveAnyway}
+            />
+          )}
+          {checkNote && <div className="agri-pill green" role="status" style={{ display: "block", marginBottom: 14, padding: "8px 12px" }}>{checkNote}</div>}
 
           <form id="farmer-form" onSubmit={handleSubmit} noValidate>
             <Section title="Identification">
@@ -973,6 +1111,21 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
                   {PCIC_OPTIONS.map((o) => <option key={o}>{o}</option>)}
                 </select>
               </Field>
+              <Field
+                label="Farm GPS location"
+                col={12}
+                htmlFor="farmer-farm-lat"
+                error={errors.farmPoint}
+                hint={farmPointHint(farmer, form)}
+              >
+                <div className="agri-farm-point">
+                  <input id="farmer-farm-lat" inputMode="decimal" className={`form-control${errors.farmPoint ? " is-invalid" : ""}`} placeholder="Latitude, e.g. 7.8650" value={form.farmLatitude} onChange={(e) => update("farmLatitude", e.target.value)} aria-label="Farm latitude" />
+                  <input id="farmer-farm-lng" inputMode="decimal" className={`form-control${errors.farmPoint ? " is-invalid" : ""}`} placeholder="Longitude, e.g. 123.5170" value={form.farmLongitude} onChange={(e) => update("farmLongitude", e.target.value)} aria-label="Farm longitude" />
+                  {!farmPointError(form.farmLatitude, form.farmLongitude) && String(form.farmLatitude).trim() && (
+                    <a className="btn btn-sm btn-outline-secondary text-nowrap" href={`https://www.google.com/maps?q=${form.farmLatitude.trim()},${form.farmLongitude.trim()}`} target="_blank" rel="noreferrer">See on map</a>
+                  )}
+                </div>
+              </Field>
             </Section>
 
             <Section title={mode === "edit" ? "Affiliation & Status" : "Affiliation"} last>
@@ -1011,12 +1164,23 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
         </div>
 
         <div className="agri-modal-footer">
+          <button type="button" className="btn btn-outline-secondary me-auto d-flex align-items-center gap-2" onClick={checkOnly} disabled={saving}>
+            <MapPinned size={15} /> Check for duplicates
+          </button>
           <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="submit" form="farmer-form" className="btn btn-agri-primary" disabled={saving}>{saving ? "Saving…" : "Save Farmer"}</button>
         </div>
       </div>
     </div>
   );
+}
+
+// Where the farm point came from (or how to set it).
+function farmPointHint(farmer, form) {
+  const same = farmer && String(farmer.farmLatitude ?? "") === String(form.farmLatitude).trim() && String(farmer.farmLongitude ?? "") === String(form.farmLongitude).trim();
+  if (same && farmer.farmPointSource === "proof_of_planting") return `From the farmer's first approved proof of planting${farmer.farmPointSetAt ? ` (${formatDate(farmer.farmPointSetAt)})` : ""}. Change it if it's wrong.`;
+  if (same && farmer.farmPointSource === "admin") return `Set by the MAO Admin${farmer.farmPointSetAt ? ` on ${formatDate(farmer.farmPointSetAt)}` : ""}.`;
+  return "Optional. Filled in from the farmer's first approved proof of planting, or type it in. Used to find farms that are the same land.";
 }
 
 function Section({ title, children, last }) {

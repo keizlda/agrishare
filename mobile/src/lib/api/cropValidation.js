@@ -84,8 +84,10 @@ export async function submitCropValidation({ farmerId, photoPath, latitude, long
       remarks: remarks || null,
       status: "pending",
     })
-    .select("validation_id")
+    // duplicate_location: the database marks a submission close to another
+    // farmer's farm for a careful review (who it's close to isn't shown).
+    .select("validation_id, duplicate_location")
     .single();
   if (error) throw error;
-  return data;
+  return { id: data.validation_id, duplicateLocation: !!data.duplicate_location };
 }

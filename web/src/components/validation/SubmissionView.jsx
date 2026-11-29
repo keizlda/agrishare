@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useBarangays } from "../../hooks/useBarangays.js";
 import { inBarangay } from "../../lib/listMatch.js";
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Image as ImageIcon, Inbox, Pencil, ShieldAlert, Trash2, X, XCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Image as ImageIcon, Inbox, MapPinned, Pencil, ShieldAlert, Trash2, X, XCircle } from "lucide-react";
 import Pill from "../ui/Pill.jsx";
 import FarmerAvatar from "../ui/FarmerAvatar.jsx";
 import RowActionsMenu from "../ui/RowActionsMenu.jsx";
@@ -9,6 +10,8 @@ import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
 import HarvestReportModal from "../harvest/HarvestReportModal.jsx";
 import KindTag from "./KindTag.jsx";
+import LocationMap from "./LocationMap.jsx";
+import { getOrgSettings } from "../../lib/api/orgSettings.js";
 import { getSignedPhotoUrl, rejectSubmission, approveSubmission } from "../../lib/api/cropValidation.js";
 import { getHarvestPhotoUrl, removeHarvestReport, reviewHarvestReport } from "../../lib/api/harvest.js";
 import { plantingDetails, toItem } from "../../lib/validationInbox.js";
@@ -24,6 +27,17 @@ function distanceKm(lat, lng, ref) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 const fmt = (n, d = 2) => (n == null ? null : Number(n).toLocaleString(undefined, { maximumFractionDigits: d }));
+
+// The "Possible duplicate location" distance (meters), read once.
+let radiusPromise = null;
+const duplicateRadius = () => (radiusPromise ??= getOrgSettings().then((s) => s.duplicateRadiusM).catch(() => 50));
+
+// "Rey Cabiling's farm" / "Ana Cruz's proof of planting" (a farmer of a
+// barangay this account can't see: "a farmer in another barangay").
+function matchLabel(m) {
+  const who = m.otherName ? `${m.otherName}'s` : "a farmer in another barangay's";
+  return `${who} ${m.source === "farm" ? "farm" : "proof of planting"}`;
+}
 const MAX_REMARKS = 500;
 
 // One opened submission, in the inbox's card (like an opened email): back,
@@ -41,6 +55,10 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const remarksRef = useRef(null);
+  const [radiusM, setRadiusM] = useState(50);
+  useEffect(() => {
+    duplicateRadius().then(setRadiusM);
+  }, []);
 
   const index = item ? list.findIndex((i) => i.key === item.key) : -1;
   const prev = index > 0 ? list[index - 1] : null;
@@ -200,6 +218,34 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
 
       <div className="agri-vi-body">
         <div className="agri-vi-left">
+          {planting && raw.duplicateLocation && (
+            <div className="agri-dup-location" role="alert">
+              <div className="agri-dup-location-head"><MapPinned size={16} /> <strong>Possible duplicate location</strong></div>
+              {raw.locationMatches.length > 0 ? (
+                <>
+                  <div>
+                    This location is {Math.round(raw.locationMatches[0].distanceM)} m from {matchLabel(raw.locationMatches[0])}
+                    {raw.locationMatches.length > 1 && <> and close to {raw.locationMatches.length - 1} other {raw.locationMatches.length === 2 ? "record" : "records"}</>}.
+                    Check that this is {item.farmerName}&apos;s own farm before approving.
+                  </div>
+                  <ul className="agri-dup-location-list">
+                    {raw.locationMatches.map((m, n) => (
+                      <li key={n}>
+                        <span>{Math.round(m.distanceM)} m — {matchLabel(m)}</span>
+                        {m.otherName && <Link to={`/farmers?farmer=${m.otherFarmerId}`}>Farmer record</Link>}
+                        {m.otherName && m.source === "submission" && m.otherValidationId && <Link to={`/validation/planting/${m.otherValidationId}`}>Their proof of planting</Link>}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="agri-dup-location-own">
+                    <Link to={`/farmers?farmer=${item.farmerId}`}>{item.farmerName}&apos;s farmer record</Link>
+                  </div>
+                </>
+              ) : (
+                <div>This location is very close to another registered farm.</div>
+              )}
+            </div>
+          )}
           <div className="agri-vi-grid">
             {details.map(([label, value, wide]) => (
               <div key={label} className={wide ? "wide" : undefined}>
@@ -253,15 +299,33 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
           )}
           {lat != null && lng != null ? (
             <>
-              <iframe title="Location" className="agri-vi-map" src={`https://www.google.com/maps?q=${lat},${lng}&z=15&output=embed`} loading="lazy" />
+              {planting && raw.duplicateLocation && raw.locationMatches.length > 0 ? (
+                <>
+                  <LocationMap
+                    className="agri-vi-map"
+                    point={{ lat, lng }}
+                    others={raw.locationMatches.map((m) => ({ lat: m.latitude, lng: m.longitude, label: `${matchLabel(m)} · ${Math.round(m.distanceM)} m` }))}
+                    radiusM={radiusM}
+                    label={`Map: this submission and ${raw.locationMatches.length} nearby ${raw.locationMatches.length === 1 ? "record" : "records"} within ${radiusM} m`}
+                  />
+                  <div className="agri-map-legend">
+                    <span><i className="dot red" /> This submission</span>
+                    <span><i className="dot blue" /> Nearby farm or proof of planting</span>
+                    <span><i className="ring" /> {radiusM} m</span>
+                  </div>
+                </>
+              ) : (
+                <iframe title="Location" className="agri-vi-map" src={`https://www.google.com/maps?q=${lat},${lng}&z=15&output=embed`} loading="lazy" />
+              )}
               <div className="agri-muted agri-vi-meta">
                 {lat.toFixed(6)}, {lng.toFixed(6)}
+                {raw.gpsAccuracyMeters != null && <> · GPS accuracy ±{Math.round(raw.gpsAccuracyMeters)} m</>}
                 {km != null && <> · ~{km.toFixed(1)} km from Barangay {farmerBarangay.name}</>}
                 {km > 5 && <span style={{ color: "var(--agri-orange-text)", fontWeight: 600 }}> — far from the barangay, worth a closer look</span>}
               </div>
             </>
           ) : (
-            <div className="agri-vi-map agri-vi-photo-empty"><span className="agri-muted">No GPS location recorded</span></div>
+            <div className="agri-vi-map agri-vi-photo-empty"><span className="agri-muted">No location data</span></div>
           )}
         </div>
       </div>
