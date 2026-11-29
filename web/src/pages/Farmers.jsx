@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { Copy, KeyRound, MapPinned, Pencil, Plus, Power, Printer, Search, Trash2, Users, X } from "lucide-react";
+import { Copy, KeyRound, Pencil, Plus, Power, Printer, Search, Trash2, Users, X } from "lucide-react";
 import Pill from "../components/ui/Pill.jsx";
 import FarmerAvatar from "../components/ui/FarmerAvatar.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
@@ -743,11 +743,10 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
   const [similar, setSimilar] = useState(null);
   const [deletedDuplicate, setDeletedDuplicate] = useState(null);
   // Possible duplicate farm land: the matches not decided yet, the reason
-  // to save anyway, and the "Check for duplicates" result.
+  // to save anyway.
   const [landMatches, setLandMatches] = useState(null);
   const [landReason, setLandReason] = useState("");
   const [landError, setLandError] = useState("");
-  const [checkNote, setCheckNote] = useState("");
   const landRef = useRef(null);
   useEffect(() => {
     if (landMatches?.length) landRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -763,7 +762,6 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
     setErrors((e) => (e[field] || ((field === "farmLatitude" || field === "farmLongitude") && e.farmPoint) ? { ...e, [field]: undefined, ...(field.startsWith("farmL") ? { farmPoint: undefined } : {}) } : e));
-    setCheckNote("");
   }
 
   // The land check: High / Medium matches not decided yet (null when the
@@ -777,30 +775,6 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
     }
   }
 
-  // "Check for duplicates": the person and land checks, without saving.
-  async function checkOnly() {
-    if (savingRef.current) return;
-    setFormError("");
-    setDuplicate(null);
-    setCheckNote("");
-    const fieldErrors = validateFarmerForm(form, { editing: mode === "edit" });
-    setErrors(fieldErrors);
-    if (Object.keys(fieldErrors).length > 0) return;
-    const cleanForm = cleanFarmerForm(form);
-    const excludeId = mode === "edit" ? farmer.id : null;
-    const match = findDuplicateFarmer(farmers, cleanForm, excludeId);
-    if (match) return setDuplicate(match);
-    const near = findSimilarFarmer(farmers, cleanForm, excludeId);
-    if (near) setSimilar(near);
-    savingRef.current = true;
-    setSaving(true);
-    const land = await landCheck(cleanForm);
-    savingRef.current = false;
-    setSaving(false);
-    if (land === null) return setFormError("Couldn't check for duplicates right now. Please try again.");
-    setLandMatches(land.length ? land : null);
-    if (!land.length && !near) setCheckNote("No possible duplicates found: no other farmer has this name and birth date, and no farm in the barangay looks like this one.");
-  }
   // A list field: choosing (or clearing) an entry drops the older text.
   function pickFrom(field, legacyField) {
     return (value) => {
@@ -835,7 +809,6 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
 
   async function submit({ landReason: reason = "" } = {}) {
     setFormError("");
-    setCheckNote("");
     setLandError("");
     setDuplicate(null);
     setDeletedDuplicate(null);
@@ -972,7 +945,6 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
               onSaveAnyway={saveAnyway}
             />
           )}
-          {checkNote && <div className="agri-pill green" role="status" style={{ display: "block", marginBottom: 14, padding: "8px 12px" }}>{checkNote}</div>}
 
           <form id="farmer-form" onSubmit={handleSubmit} noValidate>
             <Section title="Identification">
@@ -1144,9 +1116,6 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
         </div>
 
         <div className="agri-modal-footer">
-          <button type="button" className="btn btn-outline-secondary me-auto d-flex align-items-center gap-2" onClick={checkOnly} disabled={saving}>
-            <MapPinned size={15} /> Check for duplicates
-          </button>
           <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="submit" form="farmer-form" className="btn btn-agri-primary" disabled={saving}>{saving ? "Saving…" : "Save Farmer"}</button>
         </div>
