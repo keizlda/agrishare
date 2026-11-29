@@ -4953,10 +4953,6 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   min-width: 0;
 }
 
-/* Possible duplicate farms list. */
-.agri-dup-farmer + .agri-dup-farmer {
-  margin-top: 4px;
-}
 
 /* Possible duplicate location (proof of planting). */
 .agri-dup-tag {
@@ -5057,24 +5053,4 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   height: 12px;
   border-radius: 50%;
   border: 1.5px dashed var(--agri-red);
-}
-table.agri-table.agri-dup-farms td {
-  white-space: normal;
-  vertical-align: top;
-}
-.agri-dup-farms .agri-dup-farmer .agri-muted {
-  font-size: 0.75rem;
-}
-.agri-dup-farms .agri-dup-why {
-  font-size: 0.8rem;
-  min-width: 220px;
-}
-table.agri-table.agri-dup-farms td:first-child {
-  min-width: 230px;
-}
-.agri-dup-farms .agri-dup-farmer .btn {
-  text-align: left;
-}
-.agri-dup-farms .agri-dup-farmer .agri-muted {
-  white-space: nowrap;
 }

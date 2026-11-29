@@ -10,7 +10,6 @@ import RowActionsMenu from "../components/ui/RowActionsMenu.jsx";
 import DateInput from "../components/ui/DateInput.jsx";
 import FarmerProfileDrawer from "../components/farmers/FarmerProfileDrawer.jsx";
 import LandDuplicatePanel, { MAX_LAND_REASON } from "../components/farmers/LandDuplicatePanel.jsx";
-import DuplicateFarmsModal from "../components/farmers/DuplicateFarmsModal.jsx";
 import ListPicker from "../components/lists/ListPicker.jsx";
 import ManageSitiosModal from "../components/lists/ManageSitiosModal.jsx";
 import { TypeChecklist, TypeChips } from "../components/farmers/FarmerTypes.jsx";
@@ -358,7 +357,6 @@ export default function Farmers() {
 
   // /farmers?farmer=<id> opens that farmer's profile (links from the
   // duplicate-farm warning and the Validation page).
-  const [dupFarmsOpen, setDupFarmsOpen] = useState(false);
   const wantedFarmer = searchParams.get("farmer");
   useEffect(() => {
     if (!wantedFarmer || !farmers.length) return;
@@ -490,12 +488,7 @@ export default function Farmers() {
           </select>
 
           {isMAO && (
-            <button type="button" className="btn btn-outline-secondary ms-auto d-flex align-items-center gap-2 text-nowrap" onClick={() => setDupFarmsOpen(true)}>
-              <MapPinned size={16} /> Possible duplicate farms
-            </button>
-          )}
-          {isMAO && (
-            <button className="btn btn-agri-primary d-flex align-items-center gap-2 text-nowrap" onClick={() => setModal({ mode: "add" })}>
+            <button className="btn btn-agri-primary ms-auto d-flex align-items-center gap-2 text-nowrap" onClick={() => setModal({ mode: "add" })}>
               <Plus size={16} /> Add Farmer
             </button>
           )}
@@ -570,19 +563,6 @@ export default function Farmers() {
         <FarmerProfileDrawer farmer={viewing} showAccount={isMAO} onClose={() => setViewing(null)} />
       )}
 
-      {dupFarmsOpen && (
-        <DuplicateFarmsModal
-          barangayFilter={barangayFilter}
-          onClose={() => setDupFarmsOpen(false)}
-          onView={(id) => {
-            const f = farmers.find((x) => x.id === id);
-            if (f) {
-              setDupFarmsOpen(false);
-              setViewing(f);
-            }
-          }}
-        />
-      )}
       {modal && (
         <FarmerModal
           mode={modal.mode}

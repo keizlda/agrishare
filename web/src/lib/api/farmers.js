@@ -233,28 +233,6 @@ export async function checkFarmDuplicates(form, farmerId = null) {
   return (data ?? []).map(mapLandMatch);
 }
 
-// Every possible duplicate pair not decided yet, highest first.
-export async function listPossibleDuplicateFarms() {
-  const { data, error } = await supabase.rpc("list_possible_duplicate_farms");
-  if (error) throw error;
-  return (data ?? []).map((r) => ({
-    key: `${r.farmer_a}-${r.farmer_b}`,
-    a: { id: Number(r.farmer_a), name: r.name_a, rsbsaNo: r.rsbsa_a },
-    b: { id: Number(r.farmer_b), name: r.name_b, rsbsaNo: r.rsbsa_b },
-    barangayId: r.barangay_id,
-    barangay: r.barangay ?? "",
-    score: r.score,
-    level: r.level,
-    reasons: r.reasons ?? [],
-  }));
-}
-
-// "Not a duplicate" (an optional note); logged in the Activity Log.
-export async function dismissDuplicateFarm(farmerA, farmerB, reason = "") {
-  const { error } = await supabase.rpc("dismiss_duplicate_farm", { p_farmer_a: farmerA, p_farmer_b: farmerB, p_reason: reason.trim() || null });
-  if (error) throw error;
-}
-
 async function readFarmer(farmerId) {
   const { data, error } = await supabase.from("farmers").select(SELECT).eq("farmer_id", farmerId).single();
   if (error) throw error;
