@@ -30,15 +30,12 @@ export function readFilters(params) {
   const q = params.get("q") ?? "";
   const barangay = params.get("barangay") || "all";
   const page = Math.max(1, Number(params.get("page")) || 1);
-  // Only proof of planting marked "Possible duplicate location".
-  const dup = params.get("dup") === "1";
-  return { type, status, q, barangay, page, dup };
+  return { type, status, q, barangay, page };
 }
 
 // URL query for the filters (defaults left out).
-export function filterQuery({ type, status, q, barangay, page, dup }) {
+export function filterQuery({ type, status, q, barangay, page }) {
   const p = new URLSearchParams();
-  if (dup) p.set("dup", "1");
   if (type && type !== "all") p.set("type", type);
   if (status && status !== "pending") p.set("status", status);
   if (q) p.set("q", q);
@@ -88,7 +85,6 @@ function fromPlanting(s) {
     date: s.submittedAt,
     submittedBy: f?.fullName ?? "the farmer",
     submittedRole: "Farmer",
-    duplicateLocation: !!s.duplicateLocation,
     raw: s,
   };
 }
@@ -127,13 +123,12 @@ export async function loadInbox() {
 }
 
 // `barangays`: the list, for records matched by their barangay text.
-export function applyFilters(items, { type, status, q, barangay, dup }, barangays = []) {
+export function applyFilters(items, { type, status, q, barangay }, barangays = []) {
   const query = q.trim().toLowerCase();
   const digits = query.replace(/\D/g, "");
   return items.filter(
     (i) =>
       (type === "all" || i.kind === type) &&
-      (!dup || i.duplicateLocation) &&
       (status === "all" || i.group === status) &&
       inBarangay(barangays, barangay, i.barangayId, i.barangay) &&
       (!query || i.farmerName.toLowerCase().includes(query) || i.rsbsaNo.toLowerCase().includes(query) || (digits.length >= 3 && i.rsbsaNo.replace(/\D/g, "").includes(digits))),

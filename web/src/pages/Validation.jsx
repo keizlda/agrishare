@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Inbox, MapPinned, Search } from "lucide-react";
+import { Inbox, Search } from "lucide-react";
 import Pill from "../components/ui/Pill.jsx";
 import Toast from "../components/ui/Toast.jsx";
 import TableFooter from "../components/ui/TableFooter.jsx";
@@ -46,8 +46,7 @@ export default function Validation() {
   }, [kind, id]);
 
   const barangays = useBarangays();
-  const filtered = useMemo(() => applyFilters(items, filters, barangays), [items, filters.type, filters.status, filters.q, filters.barangay, filters.dup, barangays]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dupCount = useMemo(() => items.filter((i) => i.duplicateLocation && i.group === "pending").length, [items]);
+  const filtered = useMemo(() => applyFilters(items, filters, barangays), [items, filters.type, filters.status, filters.q, filters.barangay, barangays]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingCounts = useMemo(() => {
     const c = { all: 0, planting: 0, harvest: 0 };
     for (const i of items) if (i.group === "pending") { c.all++; c[i.kind]++; }
@@ -99,7 +98,6 @@ export default function Validation() {
         filters={filters}
         filtered={filtered}
         pendingCounts={pendingCounts}
-        dupCount={dupCount}
         loading={loading}
         loadError={loadError}
         onFilters={setFilters}
@@ -112,13 +110,13 @@ export default function Validation() {
   );
 }
 
-function InboxList({ filters, filtered, barangays, pendingCounts, dupCount, loading, loadError, onFilters, onPage, onOpen, lastOpened }) {
+function InboxList({ filters, filtered, barangays, pendingCounts, loading, loadError, onFilters, onPage, onOpen, lastOpened }) {
   const tableRef = useRef(null);
   const pageSize = useFitPageSize(tableRef, { remeasureKey: filtered.length > 0 });
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const page = Math.min(filters.page, totalPages);
   const pageItems = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const [title, hint] = filters.dup && !filters.q ? ["No possible duplicate locations", "No proof of planting with these filters is close to another farmer's farm."] : filters.q || filters.barangay !== "all" ? [filters.q ? `No submissions match “${filters.q}”` : "No submissions in this barangay", "Try another name, RSBSA no. or barangay, or change the filters."] : EMPTY[filters.status];
+  const [title, hint] = filters.q || filters.barangay !== "all" ? [filters.q ? `No submissions match “${filters.q}”` : "No submissions in this barangay", "Try another name, RSBSA no. or barangay, or change the filters."] : EMPTY[filters.status];
 
   return (
     <div className="agri-card agri-fill-card agri-vinbox">
@@ -148,15 +146,6 @@ function InboxList({ filters, filtered, barangays, pendingCounts, dupCount, load
           {STATUS_FILTERS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
         <BarangayFilter className="agri-vinbox-barangay" barangays={barangays} value={filters.barangay} onChange={(v) => onFilters({ barangay: v })} />
-        <button
-          type="button"
-          className={`agri-dup-filter${filters.dup ? " on" : ""}`}
-          aria-pressed={filters.dup}
-          onClick={() => onFilters({ dup: !filters.dup })}
-          title="Show only proof of planting close to another farmer's farm"
-        >
-          <MapPinned size={14} /> Duplicate location{dupCount > 0 && <span className="agri-dup-filter-count">{dupCount}</span>}
-        </button>
       </div>
 
       <div className="agri-table-wrap agri-vinbox-list" ref={tableRef}>
@@ -167,7 +156,7 @@ function InboxList({ filters, filtered, barangays, pendingCounts, dupCount, load
               const pending = i.group === "pending";
               const submitted = `Submitted ${formatDate(i.date)}`;
               const detail = [i.barangay && `Brgy. ${i.barangay}`, i.rsbsaNo, i.summary, submitted].filter(Boolean).join(" · ");
-              const label = `${i.farmerName}, ${KINDS[i.kind]}${i.duplicateLocation ? ", possible duplicate location" : ""}, ${detail}, ${i.status}${pending ? ", pending" : ""}`;
+              const label = `${i.farmerName}, ${KINDS[i.kind]}, ${detail}, ${i.status}${pending ? ", pending" : ""}`;
               return (
                 <tr
                   key={i.key}
@@ -183,7 +172,6 @@ function InboxList({ filters, filtered, barangays, pendingCounts, dupCount, load
                         <div className="agri-vinbox-name" title={i.farmerName}>{i.farmerName}</div>
                         <div className="agri-vinbox-sub" title={detail}>{detail}</div>
                       </div>
-                      {i.duplicateLocation && <span className="agri-dup-tag" title="Close to another farmer's farm — review carefully">Duplicate location</span>}
                       <KindTag kind={i.kind} soft />
                     </div>
                   </td>

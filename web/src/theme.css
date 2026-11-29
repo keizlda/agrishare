@@ -4955,45 +4955,6 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
 
 
 /* Possible duplicate location (proof of planting). */
-.agri-dup-tag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--agri-red-bg);
-  color: var(--agri-red);
-  font-size: 0.7rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.agri-dup-filter {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--agri-border);
-  border-radius: 8px;
-  background: var(--agri-card);
-  color: var(--agri-text);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-.agri-dup-filter.on {
-  border-color: var(--agri-red);
-  background: var(--agri-red-bg);
-  color: var(--agri-red);
-}
-.agri-dup-filter-count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--agri-red);
-  color: #fff;
-  font-size: 0.7rem;
-  text-align: center;
-}
 .agri-dup-location {
   border: 1px solid var(--agri-red);
   background: var(--agri-red-bg);

@@ -9,7 +9,7 @@ import EmptyState from "../components/ui/EmptyState.jsx";
 import RowActionsMenu from "../components/ui/RowActionsMenu.jsx";
 import DateInput from "../components/ui/DateInput.jsx";
 import FarmerProfileDrawer from "../components/farmers/FarmerProfileDrawer.jsx";
-import LandDuplicatePanel, { MAX_LAND_REASON } from "../components/farmers/LandDuplicatePanel.jsx";
+import LandDuplicatePanel from "../components/farmers/LandDuplicatePanel.jsx";
 import ListPicker from "../components/lists/ListPicker.jsx";
 import ManageSitiosModal from "../components/lists/ManageSitiosModal.jsx";
 import { TypeChecklist, TypeChips } from "../components/farmers/FarmerTypes.jsx";
@@ -742,11 +742,8 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
   // same match goes ahead.
   const [similar, setSimilar] = useState(null);
   const [deletedDuplicate, setDeletedDuplicate] = useState(null);
-  // Possible duplicate farm land: the matches not decided yet, the reason
-  // to save anyway.
+  // Possible duplicate farm land: the matches not decided yet (the warning).
   const [landMatches, setLandMatches] = useState(null);
-  const [landReason, setLandReason] = useState("");
-  const [landError, setLandError] = useState("");
   const landRef = useRef(null);
   useEffect(() => {
     if (landMatches?.length) landRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -796,20 +793,13 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
     }
   }
 
-  // "Save anyway" on a possible duplicate farm: with the reason.
+  // "Save anyway" on the possible duplicate farm warning.
   function saveAnyway() {
-    const reason = landReason.trim();
-    if (!reason) {
-      setLandError("Give a reason to save anyway, e.g. Tenant on part of the land.");
-      return;
-    }
-    if (reason.length > MAX_LAND_REASON) return setLandError(`Keep the reason to ${MAX_LAND_REASON} characters or fewer.`);
-    handleSubmit(null, { landReason: reason });
+    handleSubmit(null, { landConfirmed: true });
   }
 
-  async function submit({ landReason: reason = "" } = {}) {
+  async function submit({ landConfirmed = false } = {}) {
     setFormError("");
-    setLandError("");
     setDuplicate(null);
     setDeletedDuplicate(null);
 
@@ -831,15 +821,15 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
       return;
     }
 
-    // The land check (unless saving anyway with a reason).
-    if (!reason && (cleanForm.status || "Active") === "Active") {
+    // The land check (unless saving anyway after the warning).
+    if (!landConfirmed && (cleanForm.status || "Active") === "Active") {
       const land = await landCheck(cleanForm);
       if (land?.length) {
         setLandMatches(land);
         return;
       }
     }
-    if (reason) cleanForm.landDuplicateReason = reason;
+    if (landConfirmed) cleanForm.landDuplicateConfirmed = true;
 
     const rsbsaTrimmed = cleanForm.rsbsaNo;
     const rsbsaChanged = rsbsaTrimmed !== (mode === "edit" ? farmer.rsbsaNo : null);
@@ -937,11 +927,8 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
             <LandDuplicatePanel
               ref={landRef}
               matches={landMatches}
-              reason={landReason}
-              onReason={(v) => { setLandReason(v); setLandError(""); }}
-              error={landError}
               saving={saving}
-              onCancel={() => { setLandMatches(null); setLandError(""); }}
+              onCancel={() => setLandMatches(null)}
               onSaveAnyway={saveAnyway}
             />
           )}

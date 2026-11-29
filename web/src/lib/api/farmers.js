@@ -208,8 +208,8 @@ function toSavePayload(form) {
     // Blank = no point (both or neither; the database checks them).
     farm_latitude: String(form.farmLatitude ?? "").trim(),
     farm_longitude: String(form.farmLongitude ?? "").trim(),
-    // Saving a possible duplicate farm anyway: why (kept and logged).
-    ...(form.landDuplicateReason ? { land_duplicate_reason: form.landDuplicateReason } : {}),
+    // "Save anyway" on the possible duplicate farm warning (kept and logged).
+    ...(form.landDuplicateConfirmed ? { land_duplicate_confirmed: true } : {}),
   };
 }
 
