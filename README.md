@@ -85,6 +85,15 @@ node backend/scripts/seed-barangay-sample.mjs
 # 23 m apart. --remove takes them out again.
 node backend/scripts/seed-duplicate-farms.mjs
 
+# Client-presentation demo data (fictional; ledger + undo). Add --live for
+# the live project. Take a backup first.
+node backend/scripts/backup-db.mjs --label=before-demo     # backend/backups/ (gitignored)
+node backend/scripts/seed-demo-data.mjs                    # add the demo
+node backend/scripts/cleanup-demo-data.mjs                 # take it out (then seed again for a fresh demo)
+# One-off: remove what was made by hand while testing (keeps seeded data;
+# --dry-run lists it first)
+node backend/scripts/remove-manual-dev-data.mjs --dry-run
+
 # Look at data
 AGRISHARE_DB=dev node backend/scripts/db-query.mjs "select * from barangays"
 ```
