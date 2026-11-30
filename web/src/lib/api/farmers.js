@@ -340,7 +340,9 @@ export async function setFarmerStatus(farmerId, statusLabel) {
 // Matches on name or RSBSA number; deliberately not the full listFarmers()
 // select — this only needs to render a compact suggestion row.
 const SEARCH_SELECT =
-  "farmer_id, rsbsa_no, first_name, surname, status, addresses ( barangay, street ), farm_parcels ( parcel_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ), farmer_types ( id, name, sort_order )";
+  "farmer_id, rsbsa_no, first_name, surname, status, addresses ( barangay, barangay_id, street ), farm_parcels ( parcel_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ), farmer_types ( id, name, sort_order )";
+// The same, for a search kept to one barangay (the address must match).
+const SEARCH_SELECT_IN_BARANGAY = SEARCH_SELECT.replace("addresses (", "addresses!inner (");
 
 // A farmer's total farm size (every parcel) and main crop (first parcel's
 // first crop) — what the Distribution form and the FA President's "Add
@@ -360,6 +362,7 @@ function mapFarmerBrief(row) {
     firstName: row.first_name,
     lastName: row.surname,
     barangay: address?.barangay ?? "",
+    barangayId: address?.barangay_id ?? null,
     sitioPurok: address?.street ?? "",
     status: dbStatusToLabel(row.status),
     avatarUrl: row.profiles?.avatar_url ?? null,
@@ -368,9 +371,14 @@ function mapFarmerBrief(row) {
   };
 }
 
-export async function searchFarmers(query, limit = 8) {
+// barangayId: only that barangay's farmers (a distribution's beneficiaries).
+export async function searchFarmers(query, limit = 8, { barangayId = null } = {}) {
   const q = query.trim();
   if (!q) return [];
+  const base = () => {
+    const sel = supabase.from("farmers").select(barangayId ? SEARCH_SELECT_IN_BARANGAY : SEARCH_SELECT).is("deleted_at", null);
+    return barangayId ? sel.eq("addresses.barangay_id", barangayId) : sel;
+  };
   // A query typed as bare digits (with or without hyphens the admin may
   // have included) also matches rsbsa_digits, so "097312021000143" and
   // "09-73-12-021-000143" both find the same farmer as "09-73-12-021-000143".
@@ -390,12 +398,12 @@ export async function searchFarmers(query, limit = 8) {
     orClauses.push(`and(${perWord.join(",")})`);
   }
   if (digitsOnly) orClauses.push(`rsbsa_digits.ilike.%${digitsOnly}%`);
-  const { data, error } = await supabase.from("farmers").select(SEARCH_SELECT).is("deleted_at", null).or(orClauses.join(",")).limit(limit);
+  const { data, error } = await base().or(orClauses.join(",")).limit(limit);
   if (error) throw error;
   // Six digits is a login ID (the last 6 of the RSBSA number): that farmer
   // first, even when the digits also appear inside other RSBSA numbers.
   if (/^\d{6}$/.test(q)) {
-    const { data: exact } = await supabase.from("farmers").select(SEARCH_SELECT).is("deleted_at", null).like("rsbsa_no", `%-${q}`).limit(1);
+    const { data: exact } = await base().like("rsbsa_no", `%-${q}`).limit(1);
     const first = exact?.[0];
     if (first) return [first, ...data.filter((r) => r.farmer_id !== first.farmer_id)].slice(0, limit).map(mapFarmerBrief);
   }

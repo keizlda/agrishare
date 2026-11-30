@@ -15,6 +15,7 @@ The fixes are on `develop` only. **The live site has not been changed.** Two of 
 | Web, MAO Admin: Distributions, Requests, Proof of Planting, Harvest | 26 | 26 pass |
 | Web, MAO Admin: Announcements, Settings, Reports, Activity Log, notifications, sign-out | 24 | 24 pass |
 | Web, FA President: every page, what they can and can't do | 22 | 22 pass |
+| Web, MAO Admin: barangay-specific distributions (after your decisions) | 5 | 5 pass |
 | Farmer app (web preview of the Android app) | 16 | 16 pass |
 | Layout: every page at 390 px (phone), 1366 px and 1920 px, both roles | 6 | 6 pass |
 | Click-everything audit: every button, link, tab and row menu that doesn't change data, on every page, both roles | 188 controls | no errors |
@@ -22,7 +23,7 @@ The fixes are on `develop` only. **The live site has not been changed.** Two of 
 | Fuzzy duplicate-farm score: database result compared with a separate simulation | 5,361 farmer pairs | all identical |
 | Lint and production build of the web app; secret scan | — | no errors; the service key is not in the build |
 
-**Total: 291 automated checks, all passing after the fixes.** Seven problems were found and fixed. Three questions need your decision, and one feature needs a check on a real phone. The full list of checks is in `final-check-2026-12-01-results.csv`.
+**Total: 296 automated checks, all passing after the fixes** (291, plus 5 for the barangay-specific distributions added after your decisions). Eight problems were fixed (B-1 to B-8), and the three questions are decided (section 2). One feature needs a check on a real phone. The full list of checks is in `final-check-2026-12-01-results.csv`.
 
 ## 1. Problems found and fixed
 
@@ -37,14 +38,15 @@ All fixed on `develop` and tested again; none deployed yet.
 | B-5 | Someone not signed in could look up which barangay a farmer number belongs to (one database function was open to the public). No names or details were exposed. | — | Low | Closed to signed-out visitors (`…0400`). |
 | B-6 | A deleted distribution could still be read through the database by the FA President and farmers. The apps already hid it on screen. | — | Low | The database no longer returns deleted distributions to them (`…0400`). |
 | B-7 | After **Reset Password**, the dialog was titled "Account created". | MAO Admin | Low | It now says "Password reset" and that the farmer must change it at next login (`Farmers.jsx`). |
+| B-8 | **A distribution could include farmers from other barangays** (decision D-2: make it barangay-specific). | MAO Admin | Medium | The farmer search stays off until a barangay is chosen, then suggests only that barangay's farmers. A farmer from elsewhere can't be added. If the barangay is changed with such a farmer tagged, the row says "remove to save" and Save is refused. The database refuses it too (migration `20261201000000`). No saved distribution on dev or live had a cross-barangay farmer. Tested: 5 on screen, 5 directly in the database. |
 
-## 2. Needs your decision
+## 2. Decisions
 
-| # | Finding | Recommendation |
+| # | Finding | Decision |
 |---|---|---|
-| D-1 | **Every farmer account starts with the same default password, and a reset sets it back to that same password.** The login ID is the last 6 digits of the RSBSA number, so anyone who knows a farmer's RSBSA number can sign in as them until the farmer changes the password. The app makes farmers change it at first login, but farmers who never open the app keep it. FA President accounts are already safe: each gets its own random temporary password. | Give each new or reset farmer account a random temporary password. The login slip and the reset dialog already show the password, so the MAO's work stays the same. |
-| D-2 | **A distribution can include a farmer from another barangay.** The farmer search suggests farmers from every barangay. Picking one adds them with only a small note ("From Barangay Lantian, not Langapod"), and the distribution saves, although the form says only the barangay's farmers are tagged. | Either block other barangays' farmers, or ask "Add a farmer from another barangay?" before adding. |
-| D-3 | 25 of the 26 FA President accounts on the live site have not changed their temporary password yet (read-only count). | Remind the Presidents at the next meeting; nothing to change in the system. |
+| D-1 | **Every farmer account starts with the same default password, and a reset sets it back to that same password.** The login ID is the last 6 digits of the RSBSA number, so anyone who knows a farmer's RSBSA number can sign in as them until the farmer changes the password. The app makes farmers change it at first login. FA President accounts each get their own random temporary password. | **Keep as is for now** (Dec 1). Possible later change: a random temporary password per farmer account, shown on the login slip as now. |
+| D-2 | **A distribution could include a farmer from another barangay**, with only a small note. | **Block it: distributions are barangay-specific.** Done, see B-8. |
+| D-3 | 25 of the 26 FA President accounts on the live site have not changed their temporary password yet (read-only count). | Nothing to change in the system. |
 
 ## 3. Needs a real phone
 
@@ -89,7 +91,7 @@ Every row was tried as that role, both on screen and directly against the databa
 | Approve / reject a request (reason needed to reject) | Yes, Pending only | No | No | No |
 | Submit proof of planting / harvest report | No | No | Own only, own photo folder, starts Pending | No |
 | Approve / reject proof or harvest | Yes | View own barangay only | No | No |
-| Create, edit, complete, delete a distribution | Yes | View and print own barangay | See own | No |
+| Create, edit, complete, delete a distribution | Yes (only the distribution's barangay's farmers can be tagged) | View and print own barangay | See own | No |
 | Post, edit, pin, delete an announcement | Yes | No | No | No |
 | Forward an announcement to farmers | No | Own barangay, once | No | No |
 | See announcements | All | For Presidents, own barangay or all | For farmers (and forwarded by own President), own barangay or all | No |
@@ -131,6 +133,6 @@ Every row was tried as that role, both on screen and directly against the databa
 
 ## 8. When you say "deploy to live"
 
-1. **Database:** migrations `20261130000400_final_check_fixes.sql` and `20261130000500_forward_keeps_audience.sql` (fix B-1, B-3, B-4, B-5, B-6). They must go before the web deploy, because the web app reads the new "forwarded" field.
-2. **Web:** the Vercel deploy from `release/live` (fixes B-2, B-4, B-7).
+1. **Database:** migrations `20261130000400_final_check_fixes.sql`, `20261130000500_forward_keeps_audience.sql` and `20261201000000_distribution_barangay_only.sql` (fix B-1, B-3, B-4, B-5, B-6, B-8). They must go before the web deploy, because the web app reads the new "forwarded" field.
+2. **Web:** the Vercel deploy from `release/live` (fixes B-2, B-4, B-7, B-8).
 3. **Farmer app:** no update needed.

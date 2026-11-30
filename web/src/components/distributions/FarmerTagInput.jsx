@@ -11,7 +11,10 @@ import { searchFarmers } from "../../lib/api/farmers.js";
 // elsewhere, each with its own ✕.
 // Inactive farmers can still be added but need a confirm step —
 // handled by the parent via onRequestAdd's return value (see Distributions.jsx).
-export default function FarmerTagInput({ taggedFarmers, onAddFarmer, onRemoveFarmer, disabled, showChips = true }) {
+// barangayId: only that barangay's farmers are suggested (a distribution is
+// for one barangay); with `requireBarangay` the box waits until one is chosen.
+export default function FarmerTagInput({ taggedFarmers, onAddFarmer, onRemoveFarmer, disabled, showChips = true, barangayId = null, requireBarangay = false }) {
+  const waiting = requireBarangay && !barangayId;
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -22,14 +25,14 @@ export default function FarmerTagInput({ taggedFarmers, onAddFarmer, onRemoveFar
 
   useEffect(() => {
     const term = query.replace(/^@/, "").trim();
-    if (!term) {
+    if (!term || waiting) {
       setResults([]);
       setOpen(false);
       return undefined;
     }
     setSearching(true);
     const timer = setTimeout(() => {
-      searchFarmers(term)
+      searchFarmers(term, 8, { barangayId })
         .then((rows) => {
           const taggedIds = new Set(taggedFarmers.map((f) => f.farmerId));
           setResults(rows.filter((r) => !taggedIds.has(r.id)));
@@ -41,7 +44,7 @@ export default function FarmerTagInput({ taggedFarmers, onAddFarmer, onRemoveFar
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }, [query, barangayId, waiting]);
 
   useEffect(() => {
     function onDocClick(e) {
@@ -102,9 +105,9 @@ export default function FarmerTagInput({ taggedFarmers, onAddFarmer, onRemoveFar
         <input
           ref={inputRef}
           className="agri-tag-input-field"
-          placeholder={!showChips ? "Type a name or RSBSA number" : taggedFarmers.length === 0 ? "Type a name, RSBSA number, or @name…" : "Add another…"}
+          placeholder={waiting ? "Choose the barangay first" : !showChips ? "Type a name or RSBSA number" : taggedFarmers.length === 0 ? "Type a name, RSBSA number, or @name…" : "Add another…"}
           value={query}
-          disabled={disabled}
+          disabled={disabled || waiting}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={() => results.length > 0 && setOpen(true)}

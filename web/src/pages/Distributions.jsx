@@ -822,6 +822,17 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
   }
 
   function handleAddFarmer(farmer) {
+    // A distribution is for one barangay: only its farmers can be tagged.
+    const outside = formBarangay && (farmer.barangayId != null ? String(farmer.barangayId) !== String(formBarangay.id) : fromOtherBarangay(farmer));
+    if (!formBarangay || outside) {
+      setTagNote({
+        tone: "error",
+        text: formBarangay
+          ? `${farmer.firstName} ${farmer.lastName} is from Barangay ${farmer.barangay}. Only Barangay ${formBarangay.name}'s farmers can be tagged in this distribution.`
+          : "Choose the barangay first: only its farmers can be tagged.",
+      });
+      return;
+    }
     if (farmer.status !== "Active") {
       setPendingFarmer(farmer);
       return;
@@ -1032,6 +1043,8 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
     if (!form.program.trim()) return "Program name is required.";
     if (!form.venue.trim()) return "Venue is required.";
     if (!form.barangay.trim()) return "Choose the barangay.";
+    const outsider = rows.find(fromOtherBarangay);
+    if (outsider) return `${fullName(outsider)} is from Barangay ${outsider.barangay}, not ${formBarangay.name}. Remove them: a distribution is only for its barangay's farmers.`;
     if (editing) {
       const today = todayIso();
       const [y, m, d] = today.split("-");
@@ -1308,7 +1321,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                 <div className={`agri-tag-note ${tagNote.tone}`} role="status">{tagNote.text}</div>
               )}
               <div className="agri-tag-step-label">Or add by name</div>
-              <FarmerTagInput showChips={false} taggedFarmers={rows.map((r) => ({ ...r, duplicateWarning: !!r.duplicate }))} onAddFarmer={handleAddFarmer} onRemoveFarmer={handleRemoveFarmer} disabled={saving} />
+              <FarmerTagInput showChips={false} barangayId={formBarangayId} requireBarangay taggedFarmers={rows.map((r) => ({ ...r, duplicateWarning: !!r.duplicate }))} onAddFarmer={handleAddFarmer} onRemoveFarmer={handleRemoveFarmer} disabled={saving} />
             </>
           )}
 
@@ -1351,8 +1364,8 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                                 {[row.sitioPurok, row.barangay].filter(Boolean).join(", ")}
                               </div>
                               {fromOtherBarangay(row) && (
-                                <span className="agri-enrolled-chip agri-other-barangay" title="Tagged anyway: this farmer lives in another barangay">
-                                  From Barangay {row.barangay}, not {formBarangay.name}
+                                <span className="agri-enrolled-chip agri-other-barangay" title="Only this barangay's farmers can be tagged">
+                                  From Barangay {row.barangay}, not {formBarangay.name}: remove to save
                                 </span>
                               )}
                               <div className="agri-beneficiary-meta agri-beneficiary-farm-inline">{formatHectares(size ?? row.currentFarmSize)}{rate ? ` · ${formatRate(rate)}` : ""}</div>
