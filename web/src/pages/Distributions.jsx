@@ -318,7 +318,7 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
   const rates = [...new Set(beneficiaries.map((b) => b.rate).filter((r) => r > 0))];
   const totalFarm = Math.round(beneficiaries.reduce((a, b) => a + (b.farmSize || 0), 0) * 100) / 100;
   return (
-    <div className="agri-drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="agri-drawer-backdrop agri-dist-popup-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="agri-drawer agri-dist-drawer" role="dialog" aria-modal="true" aria-labelledby="dist-drawer-title">
         <header className="agri-drawer-header">
           <div className="agri-drawer-topline">
@@ -343,7 +343,7 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
           <div className="agri-dist-drawer-grid">
             <div><div className="agri-detail-label">Venue</div>{d.venue || "—"}</div>
             <div><div className="agri-detail-label">Funding Source</div>{d.fundingSource || "—"}</div>
-            <div className="wide">
+            <div>
               <div className="agri-detail-label">Commodity</div>
               {d.items.length ? d.items.map((i) => i.name).join(", ") : "—"}
               {rates.length === 1 && <span className="agri-muted"> · {formatRate(rates[0])}</span>}
