@@ -168,7 +168,7 @@ function GeneralInformation() {
               {radiusError ? (
                 <div style={{ color: "var(--agri-red)", fontSize: "0.72rem", marginTop: 4 }}>{radiusError}</div>
               ) : (
-                <div className="agri-field-hint">Proof of planting this close to another farmer&apos;s farm is marked &ldquo;Possible duplicate location&rdquo; for review. Default 50.</div>
+                <div className="agri-field-hint">Proof of planting this close to another farmer&apos;s farm is marked &ldquo;Possible duplicate location&rdquo; for review. In the duplicate farm check, farms this close count as near, and up to twice this distance as partly near. Default 50.</div>
               )}
             </Field>
           </div>
