@@ -436,7 +436,7 @@ export default function Farmers() {
     try {
       const { loginId, password } = await resetFarmerPassword(f.id);
       setPendingReset(null);
-      setAccountDialog({ farmerName: `${f.firstName} ${f.lastName}`, rsbsaNo: f.rsbsaNo, loginId, password });
+      setAccountDialog({ farmerName: `${f.firstName} ${f.lastName}`, rsbsaNo: f.rsbsaNo, loginId, password, reset: true });
     } catch (err) {
       setActionError(friendlyError(err, "Couldn't reset this farmer's password."));
       setPendingReset(null);
@@ -640,7 +640,8 @@ export default function Farmers() {
   );
 }
 
-function AccountCredentialsDialog({ farmerName, rsbsaNo, loginId, password, onClose }) {
+function AccountCredentialsDialog({ farmerName, rsbsaNo, loginId, password, reset = false, onClose }) {
+  const heading = reset ? "Password reset" : "Account created";
   const [copied, setCopied] = useState(false);
   useEscapeToClose(true, onClose);
 
@@ -656,7 +657,7 @@ function AccountCredentialsDialog({ farmerName, rsbsaNo, loginId, password, onCl
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(20,40,25,0.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }} onClick={onClose}>
-      <div className="agri-card" style={{ width: 380, maxWidth: "90vw", padding: 22, textAlign: "center" }} role="alertdialog" aria-label="Account created" onClick={(e) => e.stopPropagation()}>
+      <div className="agri-card" style={{ width: 380, maxWidth: "90vw", padding: 22, textAlign: "center" }} role="alertdialog" aria-label={heading} onClick={(e) => e.stopPropagation()}>
         <div
           style={{
             width: 46, height: 46, borderRadius: "50%", background: "var(--agri-primary-light)", color: "var(--agri-primary-dark)",
@@ -665,9 +666,11 @@ function AccountCredentialsDialog({ farmerName, rsbsaNo, loginId, password, onCl
         >
           <KeyRound size={22} />
         </div>
-        <div style={{ fontWeight: 700, fontSize: "1.05rem", marginBottom: 6 }}>Account created</div>
+        <div style={{ fontWeight: 700, fontSize: "1.05rem", marginBottom: 6 }}>{heading}</div>
         <div className="agri-muted" style={{ fontSize: "0.85rem", marginBottom: 16 }}>
-          Share these details with {farmerName} so they can log in to the AgriShare mobile app.
+          {reset
+            ? `Share the new password with ${farmerName}. They'll be asked to change it when they next log in to the AgriShare mobile app.`
+            : `Share these details with ${farmerName} so they can log in to the AgriShare mobile app.`}
         </div>
 
         <div style={{ border: "1px solid var(--agri-border)", borderRadius: 8, padding: 14, marginBottom: 16, textAlign: "left" }}>

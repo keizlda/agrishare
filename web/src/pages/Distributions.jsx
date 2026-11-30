@@ -1073,6 +1073,16 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
   async function handleSubmit(e) {
     e.preventDefault();
     if (savingRef.current) return;
+    // Saving before the tagged farmers have loaded (or after they failed to
+    // load) would save the distribution with none, removing them.
+    if (editing && loadingBeneficiaries) {
+      setFormError("Wait for the tagged farmers to load, then save.");
+      return;
+    }
+    if (editing && beneficiaryLoadError) {
+      setFormError("The tagged farmers couldn't be loaded, so saving now would remove them. Close this form and open it again.");
+      return;
+    }
     const problem = validate();
     setFormError(problem);
     setShowReasonErrors(true);
@@ -1469,7 +1479,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
 
         <div className="agri-modal-footer">
           <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Cancel</button>
-          <button type="submit" className="btn btn-agri-primary" disabled={saving}>{saving ? "Saving…" : editing ? "Save Changes" : "Save Distribution"}</button>
+          <button type="submit" className="btn btn-agri-primary" disabled={saving || (editing && (loadingBeneficiaries || !!beneficiaryLoadError))}>{saving ? "Saving…" : editing ? "Save Changes" : "Save Distribution"}</button>
         </div>
       </form>
     </div>

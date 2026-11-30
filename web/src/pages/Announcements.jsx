@@ -97,7 +97,10 @@ export default function Announcements() {
               { key: "pin", label: a.isPinned ? "Unpin" : "Pin", icon: a.isPinned ? PinOff : Pin, onClick: () => togglePin(a) },
               { key: "delete", label: "Delete", icon: Trash2, danger: true, onClick: () => setPendingDelete(a) },
             ]
-          : [a.audience === "fa_president" && { key: "forward", label: "Forward to farmers", icon: Send, onClick: () => forward(a) }]
+          : [
+              // Once their barangay's farmers have it, there's nothing left to forward.
+              a.audience === "fa_president" && !a.forwardedBarangayIds.includes(Number(user?.barangayId)) && { key: "forward", label: "Forward to farmers", icon: Send, onClick: () => forward(a) },
+            ]
       }
     />
   );

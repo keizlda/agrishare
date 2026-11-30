@@ -37,7 +37,7 @@ const BUCKET = "announcement-images";
 const SELECT = `
   announcement_id, title, body, audience, all_barangays, barangay_ids,
   distribution_date, distribution_time, venue, image_url, is_pinned, status,
-  forwarded_by, forwarded_at, published_at, created_by, created_at, updated_at,
+  forwarded_by, forwarded_at, forwarded_barangay_ids, published_at, created_by, created_at, updated_at,
   linked_distribution_id, target_farmer_ids,
   distribution:distribution_events!announcements_linked_distribution_id_fkey ( program_name, barangay ),
   announcement_reads ( count )
@@ -60,6 +60,8 @@ function mapAnnouncement(row) {
     // A draft from before posts (never shown to farmers until it's posted).
     isDraft: row.status !== "published",
     forwardedAt: row.forwarded_at,
+    // Barangays whose President forwarded it to their farmers.
+    forwardedBarangayIds: (row.forwarded_barangay_ids ?? []).map(Number),
     postedAt: row.published_at ?? row.created_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
