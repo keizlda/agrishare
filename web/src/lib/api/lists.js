@@ -40,7 +40,25 @@ const mapEntry = (row) => ({
 // by name.
 const ORDER = { farmer_types: ["sort_order", "name"] };
 
-export async function listEntries(kind) {
+// The lists change rarely: kept for a few minutes (a page switch doesn't
+// fetch them again) and dropped whenever an entry is added or changed.
+const LIST_TTL_MS = 5 * 60_000;
+const listCache = new Map(); // kind -> { at, promise }
+export function clearListCache() {
+  listCache.clear();
+}
+export function listEntries(kind) {
+  const hit = listCache.get(kind);
+  if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit.promise;
+  const promise = loadEntries(kind).catch((err) => {
+    listCache.delete(kind);
+    throw err;
+  });
+  listCache.set(kind, { at: Date.now(), promise });
+  return promise;
+}
+
+async function loadEntries(kind) {
   const table = LISTS[kind].table;
   let query = supabase.from(table).select(SELECT[table]);
   for (const col of ORDER[table] ?? ["name"]) query = query.order(col);
@@ -57,6 +75,7 @@ export async function listAllEntries() {
 
 // barangayId: the barangay a new sitio/purok or association belongs to.
 export async function addEntry(kind, name, barangayId = null, extra = {}) {
+  clearListCache();
   const table = LISTS[kind].table;
   const { data, error } = await supabase.from(table).insert({ name, ...(barangayId ? { barangay_id: Number(barangayId) } : {}), ...extra }).select(SELECT[table]).single();
   if (error) throw error;
@@ -64,6 +83,7 @@ export async function addEntry(kind, name, barangayId = null, extra = {}) {
 }
 
 async function updateEntry(kind, id, fields) {
+  clearListCache();
   const { data, error } = await supabase.from(LISTS[kind].table).update(fields).eq("id", id).select(SELECT[LISTS[kind].table]).maybeSingle();
   if (error) throw error;
   if (!data) throw new Error(kind === "sitios" ? "You can only change your own barangay's sitios/puroks." : "Only the MAO Admin can change this list.");
@@ -74,6 +94,7 @@ export const renameEntry = (kind, id, name, extra = {}) => updateEntry(kind, id,
 export const setEntryActive = (kind, id, isActive) => updateEntry(kind, id, { is_active: isActive });
 
 export async function deleteEntry(kind, id) {
+  clearListCache();
   const { error } = await supabase.from(LISTS[kind].table).delete().eq("id", id);
   if (error) {
     if (/foreign key/i.test(error.message ?? "")) throw new Error("It's used by farmer records, so it can only be deactivated.");
@@ -85,6 +106,7 @@ export async function deleteEntry(kind, id) {
 // for their own barangay): deleted when no farmer has it, otherwise hidden
 // from the list and kept on those farmers. Returns "deleted" or "hidden".
 export async function removeSitio(id) {
+  clearListCache();
   const { data, error } = await supabase.rpc("remove_sitio", { p_id: id });
   if (error) throw error;
   return data;

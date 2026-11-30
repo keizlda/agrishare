@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient.js";
+import { clearDataCache } from "../lib/dataCache.js";
+import { clearListCache } from "../lib/api/lists.js";
 import { friendlyError, isNetworkError, isSessionError } from "../lib/friendlyError.js";
 
 const AuthContext = createContext(null);
@@ -95,6 +97,12 @@ export function AuthProvider({ children }) {
   // Set when the app signed the user out on its own (the session ended);
   // Login explains it.
   const [signOutReason, setSignOutReason] = useState(null);
+  // Another account (or none): no page data cached from the last one.
+  const accountId = user?.id ?? null;
+  useEffect(() => {
+    clearDataCache();
+    clearListCache();
+  }, [accountId]);
   // The app opened with a saved session but the profile couldn't be loaded
   // (no connection, server problem): AppLayout shows this with Try again
   // instead of logging the user out.

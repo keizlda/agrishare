@@ -1,5 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import { prefetch } from "../../lib/dataCache.js";
+import { listFarmers } from "../../lib/api/farmers.js";
+import { listDistributions } from "../../lib/api/distributions.js";
+import { listRequests } from "../../lib/api/requests.js";
+import { listAnnouncements } from "../../lib/api/announcements.js";
+import { loadInbox } from "../../lib/validationInbox.js";
+
+// Hovering (or focusing) a menu link starts loading that page's list, so
+// it's usually ready by the click.
+const PAGE_DATA = { "/farmers": listFarmers, "/validation": loadInbox, "/distributions": listDistributions, "/requests": listRequests, "/announcements": listAnnouncements };
+const warm = (to) => PAGE_DATA[to] && prefetch(PAGE_DATA[to]);
+// Shortly after signing in, the other pages' lists load quietly in the
+// background (once), so a first visit opens at once too.
+let warmedFor = null;
+function warmAllSoon(accountId) {
+  if (!accountId || warmedFor === accountId) return;
+  warmedFor = accountId;
+  const run = () => Object.keys(PAGE_DATA).forEach(warm);
+  setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 3000 }) : run()), 2500);
+}
 import {
   Calendar,
   ChevronDown,
@@ -47,6 +67,9 @@ export default function Topbar() {
   const navigate = useNavigate();
   const role = user?.role ?? "MAO Admin";
   const isMAO = role === "MAO Admin";
+  useEffect(() => {
+    warmAllSoon(user?.id);
+  }, [user?.id]);
   const items = NAV_ITEMS.filter((item) => item.roles.includes(role));
   const [openMenu, setOpenMenu] = useState(null); // "bell" | "avatar" | null
   const [showProfile, setShowProfile] = useState(false);
@@ -89,6 +112,8 @@ export default function Topbar() {
             <NavLink
               key={to}
               to={to}
+              onMouseEnter={() => warm(to)}
+              onFocus={() => warm(to)}
               className={({ isActive }) => `agri-topnav-link${isActive ? " active" : ""}`}
             >
               <Icon size={16} />

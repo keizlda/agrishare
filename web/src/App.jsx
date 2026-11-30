@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/layout/AppLayout.jsx";
 import RequireRole from "./components/layout/RequireRole.jsx";
@@ -8,13 +9,15 @@ import Farmers from "./pages/Farmers.jsx";
 import Validation from "./pages/Validation.jsx";
 import Distributions from "./pages/Distributions.jsx";
 import Requests from "./pages/Requests.jsx";
-import Reports from "./pages/Reports.jsx";
-import Settings from "./pages/Settings.jsx";
 import Announcements from "./pages/Announcements.jsx";
-import ActivityLog from "./pages/ActivityLog.jsx";
 import HarvestRedirect from "./components/validation/HarvestRedirect.jsx";
-import PrintDistribution from "./pages/PrintDistribution.jsx";
-import PrintReport from "./pages/PrintReport.jsx";
+// Opened now and then: loaded when first opened (smaller first download).
+const Reports = lazy(() => import("./pages/Reports.jsx"));
+const Settings = lazy(() => import("./pages/Settings.jsx"));
+const ActivityLog = lazy(() => import("./pages/ActivityLog.jsx"));
+const PrintDistribution = lazy(() => import("./pages/PrintDistribution.jsx"));
+const PrintReport = lazy(() => import("./pages/PrintReport.jsx"));
+const pageLoading = <div className="agri-muted" style={{ padding: 24 }}>Loading…</div>;
 
 // Two crash screens: this outer one catches anything outside a page (the
 // layout, the print pages, Login); AppLayout puts one around each page so
@@ -22,6 +25,7 @@ import PrintReport from "./pages/PrintReport.jsx";
 export default function App() {
   return (
     <ErrorBoundary>
+      <Suspense fallback={pageLoading}>
       <Routes>
         <Route path="/login" element={<Login />} />
         {/* Print pages open in their own tab, outside AppLayout's checks:
@@ -38,7 +42,7 @@ export default function App() {
           <Route path="/farmers" element={<Farmers />} />
           <Route path="/validation" element={<Validation />} />
           <Route path="/validation/:kind/:id" element={<Validation />} />
-          <Route path="/distributions" element={<Distributions />} />
+          <Route path="/distributions/:id?" element={<Distributions />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/harvest" element={<HarvestRedirect />} />
           <Route path="/reports" element={<Reports />} />
@@ -51,6 +55,7 @@ export default function App() {
 
         <Route path="*" element={<Login />} />
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }

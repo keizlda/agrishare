@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useBarangays } from "../../hooks/useBarangays.js";
 import { inBarangay } from "../../lib/listMatch.js";
 import { Link } from "react-router-dom";
@@ -10,7 +10,8 @@ import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
 import HarvestReportModal from "../harvest/HarvestReportModal.jsx";
 import KindTag from "./KindTag.jsx";
-import LocationMap from "./LocationMap.jsx";
+// The map library loads only when a submission needs the map.
+const LocationMap = lazy(() => import("./LocationMap.jsx"));
 import { getOrgSettings } from "../../lib/api/orgSettings.js";
 import { getSignedPhotoUrl, rejectSubmission, approveSubmission } from "../../lib/api/cropValidation.js";
 import { getHarvestPhotoUrl, removeHarvestReport, reviewHarvestReport } from "../../lib/api/harvest.js";
@@ -301,6 +302,7 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
             <>
               {planting && raw.duplicateLocation && raw.locationMatches.length > 0 ? (
                 <>
+                  <Suspense fallback={<div className="agri-vi-map agri-vi-photo-empty"><span className="agri-muted">Loading map…</span></div>}>
                   <LocationMap
                     className="agri-vi-map"
                     point={{ lat, lng }}
@@ -308,6 +310,7 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
                     radiusM={radiusM}
                     label={`Map: this submission and ${raw.locationMatches.length} nearby ${raw.locationMatches.length === 1 ? "record" : "records"} within ${radiusM} m`}
                   />
+                  </Suspense>
                   <div className="agri-map-legend">
                     <span><i className="dot red" /> This submission</span>
                     <span><i className="dot blue" /> Nearby farm or proof of planting</span>

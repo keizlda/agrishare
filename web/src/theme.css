@@ -1019,7 +1019,9 @@ textarea:focus-visible,
 }
 
 .agri-toolbar-filter {
-  flex: 0 1 auto;
+  /* Keeps its width (its label stays readable); the search box gives way,
+     and the toolbar wraps when there's no room. */
+  flex: 0 0 auto;
   width: var(--agri-filter-width, 160px);
   min-width: 0;
 }
@@ -5014,4 +5016,96 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   height: 12px;
   border-radius: 50%;
   border: 1.5px dashed var(--agri-red);
+}
+
+/* Distributions: the full-width list, and a distribution's drawer. */
+.agri-dist-program {
+  white-space: normal;
+  min-width: 220px;
+}
+.agri-dist-drawer {
+  width: min(560px, 100vw);
+}
+.agri-dist-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.agri-dist-drawer-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.3;
+}
+.agri-dist-drawer-meta {
+  font-size: 0.82rem;
+  margin-top: 3px;
+}
+.agri-dist-drawer-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+}
+.agri-dist-drawer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 18px;
+  padding-top: 14px;
+  font-size: 0.88rem;
+}
+.agri-dist-drawer-grid .wide {
+  grid-column: 1 / -1;
+}
+.agri-dist-beneficiaries {
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--agri-border);
+  border-radius: 8px;
+}
+.agri-dist-beneficiaries table.agri-table td,
+.agri-dist-beneficiaries table.agri-table th {
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+.agri-dist-beneficiaries thead th {
+  position: sticky;
+  top: 0;
+  background: var(--agri-card);
+}
+.agri-dist-drawer-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--agri-divider);
+}
+.agri-nowrap {
+  white-space: nowrap;
+}
+
+/* Every button answers the click at once (a pressed look), before any
+   result comes back. */
+.btn,
+.agri-icon-btn,
+.agri-text-tab,
+.agri-tab,
+.agri-row-menu-item,
+.pr-orient button {
+  transition: transform 0.06s ease, filter 0.06s ease, background-color 0.12s ease;
+}
+.btn:active:not(:disabled),
+.agri-icon-btn:active:not(:disabled),
+.agri-text-tab:active,
+.agri-tab:active,
+.agri-row-menu-item:active {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.94);
+}
+.agri-row-link:active {
+  filter: brightness(0.97);
 }

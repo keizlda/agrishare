@@ -38,6 +38,7 @@ import AnnouncementModal from "../components/announcements/AnnouncementModal.jsx
 import BarangayFilter from "../components/lists/BarangayFilter.jsx";
 import { useBarangays } from "../hooks/useBarangays.js";
 import { inBarangay } from "../lib/listMatch.js";
+import { fetchCached, peek } from "../lib/dataCache.js";
 
 // Proof-of-planting submission statuses (validation never applies to a
 // farmer as a person — a farmer is only Active or Inactive).
@@ -67,12 +68,14 @@ const FILL_QUERY = "(min-width: 1280px) and (min-height: 620px), (min-width: 102
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [allFarmers, setFarmers] = useState([]);
-  const [allDistributions, setDistributions] = useState([]);
-  const [commodities, setCommodities] = useState([]);
-  const [allSubmissions, setSubmissions] = useState([]);
-  const [allRequests, setRequests] = useState([]);
-  const [allHarvests, setHarvests] = useState([]);
+  // Cached per loader (lib/dataCache.js): the figures show at once on a
+  // return visit and refresh quietly.
+  const [allFarmers, setFarmers] = useState(() => peek(listFarmers) ?? []);
+  const [allDistributions, setDistributions] = useState(() => peek(listDistributions) ?? []);
+  const [commodities, setCommodities] = useState(() => peek(listCommodities) ?? []);
+  const [allSubmissions, setSubmissions] = useState(() => peek(listSubmissions) ?? []);
+  const [allRequests, setRequests] = useState(() => peek(listRequests) ?? []);
+  const [allHarvests, setHarvests] = useState(() => peek(listHarvestReports) ?? []);
   // Every card, chip and chart follows the barangay (a Farmers' Association
   // President's own barangay: the database only returns its records).
   const barangays = useBarangays();
@@ -96,9 +99,9 @@ export default function Dashboard() {
   const loadFailed = (err) => setLoadError((prev) => prev || friendlyError(err, "Some dashboard figures couldn't be loaded. Please try again."));
 
   useEffect(() => {
-    listFarmers().then(setFarmers).catch(loadFailed);
-    listDistributions().then(setDistributions).catch(loadFailed);
-    listCommodities().then(setCommodities).catch(loadFailed);
+    fetchCached(listFarmers).then(setFarmers).catch(loadFailed);
+    fetchCached(listDistributions).then(setDistributions).catch(loadFailed);
+    fetchCached(listCommodities).then(setCommodities).catch(loadFailed);
   }, []);
 
   // Proof-of-planting submissions (the donut, for both roles — staff can read
@@ -106,9 +109,9 @@ export default function Dashboard() {
   // Validation and Requests pages use. Reviewing submissions is MAO-only;
   // requests "to review" are Forwarded ones for the admin, Pending for the FA.
   useEffect(() => {
-    listSubmissions().then(setSubmissions).catch(loadFailed);
-    listRequests().then(setRequests).catch(loadFailed);
-    listHarvestReports().then(setHarvests).catch(loadFailed);
+    fetchCached(listSubmissions).then(setSubmissions).catch(loadFailed);
+    fetchCached(listRequests).then(setRequests).catch(loadFailed);
+    fetchCached(listHarvestReports).then(setHarvests).catch(loadFailed);
   }, [isMAO]);
 
   const stats = computeFarmerStats(farmers);
@@ -259,7 +262,8 @@ export default function Dashboard() {
                 const primaryItem = d.items[0];
                 const shortName = primaryItem.name.replace(/\s*\(.*\)$/, "");
                 return (
-                  <div key={d.id} className="agri-dash-list-row">
+                  <div key={d.id} className="agri-dash-list-row agri-row-link" role="link" tabIndex={0} title="Open this distribution"
+                    onClick={() => navigate(`/distributions/${d.id}`)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), navigate(`/distributions/${d.id}`))}>
                     <div style={{ minWidth: 0 }}>
                       <div className="agri-dash-list-title">{shortName}</div>
                       <div className="agri-muted agri-dash-list-sub">
@@ -310,8 +314,8 @@ export default function Dashboard() {
                 <>
                   <QuickAction icon={ShieldCheck} color="green" label="Review Proof of Planting" onClick={() => navigate("/validation")} />
                   <QuickAction icon={FilePlus} color="blue" label="Generate Report" onClick={() => navigate("/reports")} />
-                  <QuickAction icon={UserPlus} color="purple" label="Add Farmer" onClick={() => navigate("/farmers")} />
-                  <QuickAction icon={ClipboardList} color="orange" label="Record Distribution" onClick={() => navigate("/distributions")} />
+                  <QuickAction icon={UserPlus} color="purple" label="Add Farmer" onClick={() => navigate("/farmers?new=1")} />
+                  <QuickAction icon={ClipboardList} color="orange" label="Record Distribution" onClick={() => navigate("/distributions?new=1")} />
                   <QuickAction icon={Megaphone} color="teal" label="Post Announcement" onClick={() => setShowAnnouncement(true)} />
                   <QuickAction icon={Newspaper} color="red" label="View Announcements" onClick={() => navigate("/announcements")} />
                 </>

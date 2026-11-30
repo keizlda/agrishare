@@ -30,10 +30,7 @@ export function TypeChecklist({ id, options, value, onChange, invalid, disabled 
       {shown.map((t) => (
         <label key={t.id} className="agri-type-option">
           <input type="checkbox" className="form-check-input" checked={chosen.has(String(t.id))} onChange={() => toggle(t.id)} disabled={disabled} />
-          <span className="agri-type-option-text">
-            <span className="agri-type-option-name">{t.name}{t.isActive ? "" : " (deactivated)"}</span>
-            {t.examples && <span className="agri-type-option-examples">{t.examples}</span>}
-          </span>
+          <span className="agri-type-option-name">{t.name}{t.isActive ? "" : " (deactivated)"}</span>
         </label>
       ))}
       {shown.length === 0 && <div className="agri-muted">No types of farmer yet. The MAO Admin adds them in Settings → Lists.</div>}

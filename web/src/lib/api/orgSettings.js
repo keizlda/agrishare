@@ -7,7 +7,9 @@ function mapSettings(row) {
     lguName: row.lgu_name,
     systemName: row.system_name,
     address: row.address,
-    contactNumber: row.contact_number,
+    // Digits only (an older value like "0939 297 9198" would fail the
+    // 11-digit check and block every save).
+    contactNumber: (row.contact_number ?? "").replace(/\D/g, ""),
     email: row.email,
     fiscalYear: row.fiscal_year,
     // Proof of planting this close (meters) to another farmer's farm or

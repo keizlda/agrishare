@@ -205,9 +205,8 @@ function toSavePayload(form) {
     ownership_type: form.ownershipType || null,
     is_pcic_insured: pcicDbValue(form.pcicInsured),
     farmer_type_ids: (form.typeIds ?? []).map(Number),
-    // Blank = no point (both or neither; the database checks them).
-    farm_latitude: String(form.farmLatitude ?? "").trim(),
-    farm_longitude: String(form.farmLongitude ?? "").trim(),
+    // (No farm point here: it comes from the first approved proof of
+    // planting; leaving it out keeps the saved one.)
     // "Save anyway" on the possible duplicate farm warning (kept and logged).
     ...(form.landDuplicateConfirmed ? { land_duplicate_confirmed: true } : {}),
   };

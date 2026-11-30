@@ -58,6 +58,13 @@ export default function Settings() {
   );
 }
 
+// 2023 through next year (and a saved year outside that range).
+function fiscalYears(saved) {
+  const next = new Date().getFullYear() + 1;
+  const years = Array.from({ length: next - 2022 }, (_, i) => String(2023 + i));
+  return saved && !years.includes(String(saved)) ? [String(saved), ...years] : years;
+}
+
 function GeneralInformation() {
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -145,7 +152,7 @@ function GeneralInformation() {
             </Field>
             <Field label="Fiscal Year" col={6}>
               <select className="form-select" value={form.fiscalYear} onChange={(e) => update("fiscalYear", e.target.value)}>
-                <option>2023</option><option>2024</option><option>2025</option>
+                {fiscalYears(form.fiscalYear).map((y) => <option key={y}>{y}</option>)}
               </select>
             </Field>
             <Field label="Duplicate location distance (meters)" col={6}>

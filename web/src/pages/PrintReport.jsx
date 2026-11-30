@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import PrintLayout, { KV, Signatures } from "../components/print/PrintLayout.jsx";
+import PrintLayout, { Cols, KV, Signatures, usePrintOrientation } from "../components/print/PrintLayout.jsx";
 import { computeCommodityStats } from "../data/mockData.js";
 import { listFarmers } from "../lib/api/farmers.js";
 import { listBeneficiaryReport, listDistributions } from "../lib/api/distributions.js";
@@ -18,8 +18,14 @@ import { listEntries } from "../lib/api/lists.js";
 import { entryForText, inBarangay } from "../lib/listMatch.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
-// Reports whose tables have 10 or more columns print landscape.
-const WIDE_REPORTS = ["Beneficiary List", "Harvest Report", "List of Farmers"];
+// Wide tables open in landscape (the toolbar switches; the choice is kept
+// per report type).
+const WIDE_REPORTS = ["Beneficiary List", "Harvest Report", "List of Farmers", "Attendance Sheet"];
+// One barangay chosen (always, for a Farmers' Association President): its
+// name is in the header, so no Barangay column.
+const oneBarangay = (filters) => !!filters.barangay && filters.barangay !== "All Barangays";
+// "Caburnay, Analyn" (wraps between the parts, never inside a word).
+const lastFirst = (c) => `${c.lastName}, ${c.firstName}`;
 
 export default function PrintReport() {
   const [searchParams] = useSearchParams();
@@ -76,7 +82,7 @@ export default function PrintReport() {
   const filters = { barangay, commodity, dateFrom, dateTo, status, sex, association, farmerType, barangays: data.barangays };
 
   return (
-    <PrintLayout title={reportType} subtitle={subtitleParts.join(" · ") || undefined} backTo="/reports" landscape={WIDE_REPORTS.includes(reportType)} barangayLine={barangay === "All Barangays" ? "ALL BARANGAYS" : `Barangay ${barangay}`}>
+    <PrintLayout title={reportType} subtitle={subtitleParts.join(" · ") || undefined} backTo="/reports" landscape={WIDE_REPORTS.includes(reportType)} orientationKey={reportType} barangayLine={barangay === "All Barangays" ? "ALL BARANGAYS" : `Barangay ${barangay}`}>
       {reportType === "Beneficiary List" && (
         <BeneficiaryList claims={data.beneficiaryClaims} distributions={data.distributions} filters={filters} />
       )}
@@ -181,69 +187,59 @@ function BeneficiaryList({ claims, distributions, filters }) {
   const untaggedRows = filterDistributions(distributions, filters).filter((d) => d.taggedBeneficiaryCount === 0 && d.beneficiaries > 0);
   const qty = (n, unit) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit && unit !== "kg" ? ` ${unit}` : ""}`;
   const kgTotal = rows.filter((c) => c.unit === "kg").reduce((sum, c) => sum + c.quantity, 0);
+  const brgyCol = !oneBarangay(filters);
 
   return (
     <div className="pr-section">
       <table className="pr-items-table pr-dense-table">
-        <colgroup>
-          <col style={{ width: "13%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "19%" }} />
-          <col style={{ width: "6%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "10%" }} />
-          <col style={{ width: "8%" }} />
-        </colgroup>
+        <Cols
+          portrait={brgyCol ? [16.5, 14, 10.5, 11.5, 6.5, 10, 9.5, 12, 9.5] : [16.5, 19, 15.5, 6.5, 10, 9.5, 12, 11]}
+          landscape={brgyCol ? [13, 18, 11, 15, 7, 8, 9, 10.5, 8.5] : [13, 24, 20, 7, 8, 9, 10.5, 8.5]}
+        />
         <thead>
           <tr>
             <th>RSBSA No.</th>
-            <th>Full Name</th>
-            <th>Barangay</th>
+            <th>Name of Beneficiary</th>
+            {brgyCol && <th>Barangay</th>}
             <th>Commodity</th>
-            <th className="pr-num">Farm Size (ha)</th>
-            <th className="pr-num">Quantity (kg)</th>
-            <th>Date</th>
-            <th>Status</th>
-            <th>Acknowledgement</th>
-            <th>Date Received</th>
+            <th className="pr-num">Farm (ha)</th>
+            <th className="pr-num">Qty (kg)</th>
+            <th className="pr-center">Date</th>
+            <th className="pr-center">Acknowledged</th>
+            <th className="pr-center">Date Rcvd</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((c) => (
             <tr key={c.claimId}>
-              <td>{c.rsbsaNo}</td>
-              <td>{c.firstName} {c.lastName}</td>
-              <td>{barangayOf(filters, c.barangay)}</td>
+              <td className="pr-nowrap">{c.rsbsaNo}</td>
+              <td>{lastFirst(c)}</td>
+              {brgyCol && <td>{barangayOf(filters, c.barangay)}</td>}
               <td>{c.commodity}</td>
               <td className="pr-num">{c.farmSize > 0 ? c.farmSize.toFixed(2) : "—"}</td>
-              <td className="pr-num">{qty(c.quantity, c.unit)}</td>
-              <td>{formatDateNumeric(c.eventDate)}</td>
-              <td>{c.status}</td>
-              <td>{acknowledgementLabel(c)}</td>
-              <td>{dateReceived({ ...c, date: c.eventDate })}</td>
+              <td className="pr-num pr-nowrap">{qty(c.quantity, c.unit)}</td>
+              <td className="pr-center pr-nowrap">{formatDateNumeric(c.eventDate)}</td>
+              <td className="pr-center pr-nowrap">{acknowledgementLabel(c)}</td>
+              <td className="pr-center pr-nowrap">{dateReceived({ ...c, date: c.eventDate })}</td>
             </tr>
           ))}
           {untaggedRows.map((d) => (
             <tr key={`untagged-${d.id}`}>
               <td colSpan={2} className="agri-muted">{d.beneficiaries} beneficiaries (not individually tagged)</td>
-              <td>{d.barangay}</td>
+              {brgyCol && <td>{d.barangay}</td>}
               <td>{d.items.map((i) => i.name).join(", ")}</td>
               <td className="pr-num">—</td>
-              <td className="pr-num">{d.items.reduce((sum, i) => sum + i.quantity, 0).toLocaleString()}</td>
-              <td>{formatDateNumeric(d.date)}</td>
-              <td>{d.status}</td>
-              <td>{acknowledgementLabel(d)}</td>
-              <td>{dateReceived(d)}</td>
+              <td className="pr-num pr-nowrap">{d.items.reduce((sum, i) => sum + i.quantity, 0).toLocaleString()}</td>
+              <td className="pr-center pr-nowrap">{formatDateNumeric(d.date)}</td>
+              <td className="pr-center pr-nowrap">{acknowledgementLabel(d)}</td>
+              <td className="pr-center pr-nowrap">{dateReceived(d)}</td>
             </tr>
           ))}
           {rows.length > 0 && (
             <tr className="pr-items-total">
-              <td colSpan={5}>{rows.length.toLocaleString()} {rows.length === 1 ? "beneficiary" : "beneficiaries"}</td>
-              <td className="pr-num">{kgTotal > 0 ? formatKg(kgTotal) : "—"}</td>
-              <td colSpan={4} />
+              <td colSpan={brgyCol ? 5 : 4}>{rows.length.toLocaleString()} {rows.length === 1 ? "beneficiary" : "beneficiaries"}</td>
+              <td className="pr-num pr-nowrap">{kgTotal > 0 ? formatKg(kgTotal) : "—"}</td>
+              <td colSpan={3} />
             </tr>
           )}
         </tbody>
@@ -306,29 +302,36 @@ function DistributionSummary({ distributions, filters }) {
 // physical proof of receipt at the distribution site.
 function AttendanceSheet({ claims, filters }) {
   const rows = filterClaims(claims, filters);
+  const brgyCol = !oneBarangay(filters);
 
   return (
     <div className="pr-section">
-      <table className="pr-items-table">
+      <table className="pr-items-table pr-dense-table pr-sign-table">
+        <Cols
+          portrait={brgyCol ? [4, 17, 22, 11, 15, 9, 22] : [4, 17, 26, 19, 9, 25]}
+          landscape={brgyCol ? [4, 13, 24, 11, 15, 8, 25] : [4, 13, 28, 19, 8, 28]}
+        />
         <thead>
           <tr>
+            <th className="pr-num">No.</th>
             <th>RSBSA No.</th>
-            <th>Farmer Name</th>
-            <th>Barangay</th>
+            <th>Name of Farmer</th>
+            {brgyCol && <th>Barangay</th>}
             <th>Commodity</th>
-            <th className="pr-num pr-col-pad-left">Qty</th>
-            <th className="pr-col-pad-left">Signature</th>
+            <th className="pr-num">Qty</th>
+            <th>Signature</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((c) => (
+          {rows.map((c, i) => (
             <tr key={c.claimId}>
-              <td>{c.rsbsaNo}</td>
-              <td>{c.firstName} {c.lastName}</td>
-              <td>{barangayOf(filters, c.barangay)}</td>
+              <td className="pr-num">{i + 1}</td>
+              <td className="pr-nowrap">{c.rsbsaNo}</td>
+              <td>{lastFirst(c)}</td>
+              {brgyCol && <td>{barangayOf(filters, c.barangay)}</td>}
               <td>{c.commodity}</td>
-              <td className="pr-num pr-col-pad-left">{c.quantity.toLocaleString(undefined, { maximumFractionDigits: 2 })} {c.unit}</td>
-              <td className="pr-col-pad-left">&nbsp;</td>
+              <td className="pr-num pr-nowrap">{c.quantity.toLocaleString(undefined, { maximumFractionDigits: 2 })} {c.unit}</td>
+              <td>&nbsp;</td>
             </tr>
           ))}
         </tbody>
@@ -484,7 +487,8 @@ function ageOn(birthDate, today = new Date()) {
   if (today.getMonth() < b.getMonth() || (today.getMonth() === b.getMonth() && today.getDate() < b.getDate())) age--;
   return age;
 }
-const masterName = (f) => `${f.lastName}, ${f.firstName}${f.middleName ? ` ${f.middleName.trim()[0]}.` : ""}`;
+// The middle initial stays on the first name's line (a non-breaking space).
+const masterName = (f) => `${f.lastName}, ${f.firstName}${f.middleName ? ` ${f.middleName.trim()[0]}.` : ""}`;
 
 function FarmerList({ farmers, filters }) {
   const { status, farmerType, sex, association, dateFrom, dateTo } = filters;
@@ -503,38 +507,35 @@ function FarmerList({ farmers, filters }) {
   // Farmers of each type (a farmer with two types counts under both).
   const byType = new Map();
   for (const f of rows) for (const t of f.types) byType.set(t.name, (byType.get(t.name) ?? 0) + 1);
+  // Landscape: every column. Portrait: the sitio/purok and barangay share an
+  // Address column and Age is left out (the birth date is there), so the
+  // columns stay readable without text running past the cell borders.
+  const wide = usePrintOrientation() === "landscape";
+  const brgyCol = !oneBarangay(filters);
+  const address = (f) => [f.sitioPurok, brgyCol ? barangayOf(filters, f.barangay) : null].filter(Boolean).join(", ") || "—";
 
   return (
     <div className="pr-section">
       <table className="pr-items-table pr-dense-table">
-        <colgroup>
-          <col style={{ width: "11%" }} />
-          <col style={{ width: "11.5%" }} />
-          <col style={{ width: "3.5%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "3.5%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "13%" }} />
-          <col style={{ width: "5.5%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "11.5%" }} />
-          <col style={{ width: "6.5%" }} />
-        </colgroup>
+        {wide ? (
+          <Cols portrait={[]} landscape={brgyCol ? [12, 12.5, 3.5, 7.5, 4, 8.5, 7, 9, 10, 5.5, 13, 7.5] : [12.5, 14.5, 3.5, 8, 4.5, 9, 8, 11, 6, 15, 8]} />
+        ) : (
+          <Cols portrait={[16.5, 12.5, 4.5, 9.5, 10.5, 10, 10, 6.5, 11.5, 8.5]} />
+        )}
         <thead>
           <tr>
             <th>RSBSA No.</th>
-            <th>Full Name</th>
-            <th>Sex</th>
-            <th>Birth Date</th>
-            <th className="pr-num">Age</th>
+            <th>Name of Farmer</th>
+            <th className="pr-center">Sex</th>
+            <th className="pr-center">Birth Date</th>
+            {wide && <th className="pr-num">Age</th>}
             <th>Contact No.</th>
-            <th>Sitio/<wbr />Purok</th>
-            <th>Barangay</th>
+            {wide ? <th>Sitio/<wbr />Purok</th> : <th>Address</th>}
+            {wide && brgyCol && <th>Barangay</th>}
             <th>Type of Farmer</th>
-            <th className="pr-num">Farm Size (ha)</th>
-            <th>Farmers&apos; Association</th>
-            <th>Status</th>
+            <th className="pr-num">Farm (ha)</th>
+            <th>Association</th>
+            <th className="pr-center">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -542,16 +543,16 @@ function FarmerList({ farmers, filters }) {
             <tr key={f.id}>
               <td className="pr-nowrap">{f.rsbsaNo}</td>
               <td>{masterName(f)}</td>
-              <td>{f.sex === "Male" ? "M" : f.sex === "Female" ? "F" : ""}</td>
-              <td>{formatDateNumeric(f.birthDate)}</td>
-              <td className="pr-num">{ageOn(f.birthDate) ?? "—"}</td>
-              <td>{f.contactNo || "—"}</td>
-              <td>{f.sitioPurok || "—"}</td>
-              <td>{barangayOf(filters, f.barangay)}</td>
+              <td className="pr-center">{f.sex === "Male" ? "M" : f.sex === "Female" ? "F" : ""}</td>
+              <td className="pr-center pr-nowrap">{formatDateNumeric(f.birthDate)}</td>
+              {wide && <td className="pr-num">{ageOn(f.birthDate) ?? "—"}</td>}
+              <td className="pr-nowrap">{f.contactNo || "—"}</td>
+              {wide ? <td>{f.sitioPurok || "—"}</td> : <td>{address(f)}</td>}
+              {wide && brgyCol && <td>{barangayOf(filters, f.barangay)}</td>}
               <td>{f.types.map((t) => t.name).join(", ") || "—"}</td>
               <td className="pr-num">{f.farmSize > 0 ? Number(f.farmSize).toFixed(2) : "—"}</td>
               <td>{f.orgAffiliation || "—"}</td>
-              <td>{f.status}</td>
+              <td className="pr-center">{f.status}</td>
             </tr>
           ))}
         </tbody>
@@ -622,6 +623,7 @@ function HarvestReport({ harvests, filters }) {
   const rows = filterHarvests(harvests, filters).sort((a, b) => a.rsbsaNo.localeCompare(b.rsbsaNo) || (a.harvestDate ?? "").localeCompare(b.harvestDate ?? ""));
   const all = harvestTotals(rows);
   const byCrop = [...new Set(rows.map((r) => r.crop))].sort().map((crop) => ({ crop, ...harvestTotals(rows.filter((r) => r.crop === crop)) }));
+  const brgyCol = !oneBarangay(filters);
 
   return (
     <div className="pr-section">
@@ -632,47 +634,40 @@ function HarvestReport({ harvests, filters }) {
         <KV label="Average Yield" value={all.perHa != null ? `${fmt2(all.perHa)} kg/ha` : "—"} />
       </div>
       <table className="pr-items-table pr-dense-table" style={{ marginTop: 14 }}>
-        <colgroup>
-          <col style={{ width: "15%" }} />
-          <col style={{ width: "14%" }} />
-          <col style={{ width: "9%" }} />
-          <col style={{ width: "21%" }} />
-          <col style={{ width: "6%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "9.5%" }} />
-          <col style={{ width: "9.5%" }} />
-        </colgroup>
+        <Cols
+          portrait={brgyCol ? [16.5, 15.5, 11, 14, 6.5, 8.5, 8.5, 10, 9.5] : [16.5, 22, 18.5, 6.5, 8.5, 8.5, 10, 9.5]}
+          landscape={brgyCol ? [13, 17, 12, 17, 6.5, 8.5, 8, 9.5, 8.5] : [13, 22, 22, 6.5, 8.5, 8, 10, 10]}
+        />
         <thead>
           <tr>
             <th>RSBSA No.</th>
             <th>Farmer</th>
-            <th>Barangay</th>
+            {brgyCol && <th>Barangay</th>}
             <th>Crop</th>
             <th className="pr-num">Area (ha)</th>
             <th className="pr-num">Harvest (kg)</th>
             <th className="pr-num">kg/ha</th>
-            <th>Harvest Date</th>
-            <th>Status</th>
+            <th className="pr-center">Harvest Date</th>
+            <th className="pr-center">Status</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((h) => (
             <tr key={h.id}>
-              <td>{h.rsbsaNo}</td>
+              <td className="pr-nowrap">{h.rsbsaNo}</td>
               <td>{h.farmerName}</td>
-              <td>{barangayOf(filters, h.barangay)}</td>
+              {brgyCol && <td>{barangayOf(filters, h.barangay)}</td>}
               <td>{h.crop}</td>
               <td className="pr-num">{fmt2(h.areaHa)}</td>
-              <td className="pr-num">{fmt2(h.yieldKg)}</td>
-              <td className="pr-num">{fmt2(h.yieldPerHa)}</td>
-              <td>{formatDateNumeric(h.harvestDate)}</td>
-              <td>{h.status}</td>
+              <td className="pr-num pr-nowrap">{fmt2(h.yieldKg)}</td>
+              <td className="pr-num pr-nowrap">{fmt2(h.yieldPerHa)}</td>
+              <td className="pr-center pr-nowrap">{formatDateNumeric(h.harvestDate)}</td>
+              <td className="pr-center">{h.status}</td>
             </tr>
           ))}
           {rows.length > 0 && (
             <tr className="pr-items-total">
-              <td colSpan={4}>Total ({rows.length.toLocaleString()} {rows.length === 1 ? "report" : "reports"})</td>
+              <td colSpan={brgyCol ? 4 : 3}>Total ({rows.length.toLocaleString()} {rows.length === 1 ? "report" : "reports"})</td>
               <td className="pr-num">{fmt2(all.ha)}</td>
               <td className="pr-num">{fmt2(all.kg)}</td>
               <td className="pr-num">{fmt2(all.perHa)}</td>

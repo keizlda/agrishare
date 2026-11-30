@@ -486,3 +486,93 @@
 .pr-note {
   color: #444;
 }
+
+/* ---------- Orientation switch (toolbar) ---------- */
+.pr-orient {
+  display: inline-flex;
+  border: 1px solid #c9d3cb;
+  border-radius: 8px;
+  overflow: hidden;
+  flex: none;
+}
+.pr-orient button {
+  border: 0;
+  background: #fff;
+  color: #39463d;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 6px 12px;
+}
+.pr-orient button + button {
+  border-left: 1px solid #c9d3cb;
+}
+.pr-orient button.on {
+  background: #e6f4e8;
+  color: #1f6b2b;
+}
+@media print {
+  .pr-orient { display: none; }
+}
+
+/* ---------- Every printed table: text stays inside its cell ----------
+   Words never break in the middle or hyphenate; headers wrap only between
+   words (short labels fit on at most two lines); clear cell padding. */
+.pr-items-table th,
+.pr-items-table td {
+  hyphens: none;
+  -webkit-hyphens: none;
+  overflow-wrap: normal;
+  word-break: normal;
+  vertical-align: middle;
+}
+.pr-items-table th {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+.pr-items-table .pr-nowrap,
+.pr-nowrap {
+  white-space: nowrap;
+}
+.pr-items-table .pr-center,
+.pr-center {
+  text-align: center;
+}
+.pr-items-table.pr-dense-table,
+.pr-beneficiary-table {
+  font-size: 10px;
+  line-height: 1.25;
+}
+.pr-portrait .pr-items-table.pr-dense-table,
+.pr-portrait .pr-beneficiary-table {
+  font-size: 9.5px;
+}
+.pr-items-table.pr-dense-table th,
+.pr-items-table.pr-dense-table td,
+.pr-beneficiary-table th,
+.pr-beneficiary-table td {
+  padding: 4px 6px;
+  overflow-wrap: normal;
+}
+.pr-items-table.pr-dense-table th,
+.pr-beneficiary-table th {
+  font-size: 9px;
+}
+/* (Replaces the old extra space after a number column.) */
+.pr-items-table.pr-dense-table .pr-num + th,
+.pr-items-table.pr-dense-table .pr-num + td {
+  padding-left: 6px;
+}
+/* Rows to sign in: tall enough for a handwritten signature. */
+.pr-beneficiary-table tbody td,
+.pr-sign-table tbody td {
+  height: 28px;
+}
+.pr-sign-table th,
+.pr-sign-table td {
+  border: 1px solid #c9d3cb;
+}
+.pr-beneficiary-table .pr-items-total td,
+.pr-sign-table .pr-items-total td {
+  height: auto;
+}

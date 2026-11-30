@@ -92,8 +92,6 @@ const EMPTY_FORM = {
   farmSize: "",
   farmSitioId: "",
   farmLocationLegacy: "",
-  farmLatitude: "",
-  farmLongitude: "",
   ownershipType: "",
   pcicInsured: "",
   associationId: "",
@@ -133,8 +131,6 @@ function farmerToForm(f, lists) {
     farmSize: f.farmSize ?? "",
     farmSitioId: farm.id,
     farmLocationLegacy: farm.legacy,
-    farmLatitude: f.farmLatitude != null ? String(f.farmLatitude) : "",
-    farmLongitude: f.farmLongitude != null ? String(f.farmLongitude) : "",
     ownershipType: f.ownershipType || "",
     pcicInsured: f.pcicInsured || "",
     associationId: assoc.id,
@@ -266,19 +262,6 @@ function cleanFarmerForm(form) {
   };
 }
 
-// The farm's GPS point (optional): both numbers or neither, in the
-// Philippines.
-const COORD = /^-?\d{1,3}(\.\d{1,7})?$/;
-function farmPointError(lat, lng) {
-  const a = String(lat ?? "").trim();
-  const b = String(lng ?? "").trim();
-  if (!a && !b) return null;
-  if (!a || !b) return "Enter both the latitude and the longitude, or leave both blank.";
-  if (!COORD.test(a) || !COORD.test(b)) return "Enter the latitude and longitude as numbers, e.g. 7.8650 and 123.5170.";
-  if (!(Number(a) >= 4 && Number(a) <= 22 && Number(b) >= 116 && Number(b) <= 127)) return "Enter a farm location in the Philippines (latitude 4 to 22, longitude 116 to 127).";
-  return null;
-}
-
 function validateFarmerForm(form, { editing = false } = {}) {
   const errors = {};
   const trimmedRsbsa = form.rsbsaNo.trim();
@@ -316,8 +299,6 @@ function validateFarmerForm(form, { editing = false } = {}) {
   if (!form.ownershipType) errors.ownershipType = "Choose the ownership / tenurial status.";
   if (!form.pcicInsured) errors.pcicInsured = "Choose whether the farm is PCIC insured.";
   if (editing && !form.status) errors.status = "Choose a status.";
-  const pointError = farmPointError(form.farmLatitude, form.farmLongitude);
-  if (pointError) errors.farmPoint = pointError;
 
   return errors;
 }
@@ -345,6 +326,16 @@ export default function Farmers() {
   const ownBarangay = !isMAO && user?.barangayId ? { id: user.barangayId, name: user.barangayName } : null;
   // Opened from the account menu (Sitios/Puroks): /farmers?sitios=1.
   const [searchParams, setSearchParams] = useSearchParams();
+  // ?new=1 (the Dashboard's "Add Farmer") opens the form.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    if (isMAO) setModal({ mode: "add" });
+    setSearchParams((p) => {
+      p.delete("new");
+      return p;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   useEffect(() => {
     if (searchParams.get("sitios") !== "1") return;
     if (isMAO || ownBarangay) setSitiosModal({ barangayId: "" });
@@ -482,7 +473,7 @@ export default function Farmers() {
             <option value="Inactive">Inactive</option>
           </select>
 
-          <select className="form-select agri-toolbar-filter" style={{ "--agri-filter-width": "176px" }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Filter by type of farmer">
+          <select className="form-select agri-toolbar-filter" style={{ "--agri-filter-width": "200px" }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Filter by type of farmer">
             <option value="all">All types of farmer</option>
             {lists.farmerTypes.filter((t) => t.isActive).map((t) => <option key={t.id} value={String(t.id)}>{t.name}</option>)}
           </select>
@@ -758,7 +749,7 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
-    setErrors((e) => (e[field] || ((field === "farmLatitude" || field === "farmLongitude") && e.farmPoint) ? { ...e, [field]: undefined, ...(field.startsWith("farmL") ? { farmPoint: undefined } : {}) } : e));
+    setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
   }
 
   // The land check: High / Medium matches not decided yet (null when the
@@ -1016,13 +1007,13 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
             </Section>
 
             <Section title="Farm Information">
-              <Field label="Type of farmer" col={12} required error={errors.typeIds} hint="Choose all that apply.">
+              <Field label="Type of farmer" col={12} required error={errors.typeIds}>
                 <TypeChecklist id="farmer-types" options={lists.farmerTypes} value={form.typeIds} onChange={(v) => update("typeIds", v)} invalid={!!errors.typeIds} />
               </Field>
               <Field label="Farm Size (ha)" col={6} required error={errors.farmSize}>
                 <input type="number" step="0.01" min="0" className={`form-control${errors.farmSize ? " is-invalid" : ""}`} value={form.farmSize} onChange={(e) => update("farmSize", e.target.value)} aria-label="Farm size (ha)" />
               </Field>
-              <Field label="Farm Location (Sitio / Purok)" col={6} htmlFor="farmer-farm-location" hint="Optional. Where the farm is, if different from the address.">
+              <Field label="Farm Location (Sitio / Purok)" col={6} htmlFor="farmer-farm-location" hint="Only if the farm is in a different sitio/purok.">
                 <ListPicker
                   id="farmer-farm-location"
                   kind="sitios"
@@ -1050,25 +1041,10 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
                   {PCIC_OPTIONS.map((o) => <option key={o}>{o}</option>)}
                 </select>
               </Field>
-              <Field
-                label="Farm GPS location"
-                col={12}
-                htmlFor="farmer-farm-lat"
-                error={errors.farmPoint}
-                hint={farmPointHint(farmer, form)}
-              >
-                <div className="agri-farm-point">
-                  <input id="farmer-farm-lat" inputMode="decimal" className={`form-control${errors.farmPoint ? " is-invalid" : ""}`} placeholder="Latitude, e.g. 7.8650" value={form.farmLatitude} onChange={(e) => update("farmLatitude", e.target.value)} aria-label="Farm latitude" />
-                  <input id="farmer-farm-lng" inputMode="decimal" className={`form-control${errors.farmPoint ? " is-invalid" : ""}`} placeholder="Longitude, e.g. 123.5170" value={form.farmLongitude} onChange={(e) => update("farmLongitude", e.target.value)} aria-label="Farm longitude" />
-                  {!farmPointError(form.farmLatitude, form.farmLongitude) && String(form.farmLatitude).trim() && (
-                    <a className="btn btn-sm btn-outline-secondary text-nowrap" href={`https://www.google.com/maps?q=${form.farmLatitude.trim()},${form.farmLongitude.trim()}`} target="_blank" rel="noreferrer">See on map</a>
-                  )}
-                </div>
-              </Field>
             </Section>
 
             <Section title={mode === "edit" ? "Affiliation & Status" : "Affiliation"} last>
-              <Field label="Farmers' Association" col={6} htmlFor="farmer-association" hint="Optional. Type to search.">
+              <Field label="Farmers' Association" col={6} htmlFor="farmer-association">
                 <ListPicker
                   id="farmer-association"
                   kind="associations"
@@ -1109,14 +1085,6 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
       </div>
     </div>
   );
-}
-
-// Where the farm point came from (or how to set it).
-function farmPointHint(farmer, form) {
-  const same = farmer && String(farmer.farmLatitude ?? "") === String(form.farmLatitude).trim() && String(farmer.farmLongitude ?? "") === String(form.farmLongitude).trim();
-  if (same && farmer.farmPointSource === "proof_of_planting") return `From the farmer's first approved proof of planting${farmer.farmPointSetAt ? ` (${formatDate(farmer.farmPointSetAt)})` : ""}. Change it if it's wrong.`;
-  if (same && farmer.farmPointSource === "admin") return `Set by the MAO Admin${farmer.farmPointSetAt ? ` on ${formatDate(farmer.farmPointSetAt)}` : ""}.`;
-  return "Optional. Filled in from the farmer's first approved proof of planting, or type it in. Used to find farms that are the same land.";
 }
 
 function Section({ title, children, last }) {

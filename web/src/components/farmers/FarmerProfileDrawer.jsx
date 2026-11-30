@@ -141,6 +141,19 @@ export default function FarmerProfileDrawer({ farmer, showAccount, onClose }) {
             {/* An empty Farm Size is saved as 0. */}
             <Info label="Farm Size (ha)" value={f.farmSize ? f.farmSize : null} />
             <Info label="Farm Location" value={f.farmLocation} wide />
+            {f.farmLatitude != null && f.farmLongitude != null && (
+              <Info
+                label="Farm GPS Point"
+                wide
+                value={
+                  <>
+                    {f.farmPointSource === "proof_of_planting" ? "From proof of planting" : "Set by the MAO Admin"}
+                    {f.farmPointSetAt ? ` (${formatDate(f.farmPointSetAt)})` : ""} ·{" "}
+                    <a href={`https://www.google.com/maps?q=${f.farmLatitude},${f.farmLongitude}`} target="_blank" rel="noreferrer">See on map</a>
+                  </>
+                }
+              />
+            )}
             <Info label="Ownership / Tenurial Status" value={f.ownershipType} />
             <Info label="PCIC Insured" value={f.pcicInsured} />
           </ProfileSection>

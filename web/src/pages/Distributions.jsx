@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ChevronDown, Pencil, Plus, Printer, Search, Trash2, Truck, X } from "lucide-react";
 import Pill from "../components/ui/Pill.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
@@ -15,7 +15,6 @@ import { useSupabaseList } from "../hooks/useSupabaseList.js";
 import { usePagination } from "../hooks/usePagination.js";
 import { useFitPageSize } from "../hooks/useFitPageSize.js";
 import { useCardLabels } from "../hooks/useCardLabels.js";
-import { useRevealDetail } from "../hooks/useRevealDetail.js";
 import { useEscapeToClose } from "../hooks/useEscapeToClose.js";
 import {
   checkDuplicateDistribution,
@@ -80,14 +79,24 @@ export default function Distributions() {
   const { data: distributions, setData: setDistributions, loading, error: loadError } = useSupabaseList(listDistributions);
   const [commodities, setCommodities] = useState([]);
   // ?status= preselects the status filter (the Dashboard's "ongoing" chip).
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [statusFilter, setStatusFilter] = useState(() =>
     DISTRIBUTION_STATUSES.includes(searchParams.get("status")) ? searchParams.get("status") : "All",
   );
   const [search, setSearch] = useState("");
   const [barangayFilter, setBarangayFilter] = useState("all");
   const barangays = useBarangays();
-  const [selectedId, setSelectedId] = useState(null);
+  // The open distribution is in the URL (/distributions/:id), so a link or a
+  // notification opens it directly and Back closes the drawer.
+  const { id: routeId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const selectedId = routeId ? Number(routeId) : null;
+  const openDistribution = (id) => navigate(`/distributions/${id}${location.search}`, { state: { fromList: true } });
+  const closeDistribution = () => {
+    if (location.state?.fromList) navigate(-1);
+    else navigate(`/distributions${location.search}`, { replace: true });
+  };
   const [modal, setModal] = useState(null); // null | { mode: "add" } | { mode: "edit", distribution }
   const [toast, setToast] = useState(null);
   const [beneficiaryRows, setBeneficiaryRows] = useState([]);
@@ -99,10 +108,26 @@ export default function Distributions() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (!selectedId && distributions.length > 0) setSelectedId(distributions[0].id);
-  }, [distributions, selectedId]);
 
+  // ?new=1 (the Dashboard's "Record Distribution") opens the form.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    if (isMAO) setModal({ mode: "add" });
+    setSearchParams((p) => {
+      p.delete("new");
+      return p;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  // Beneficiaries, kept per distribution (and fetched ahead on hover), so
+  // the drawer opens with them ready.
+  const beneficiaryCache = useRef(new Map());
+  const loadBeneficiaries = useCallback((id) => {
+    const cache = beneficiaryCache.current;
+    if (!cache.has(id)) cache.set(id, listDistributionBeneficiaries(id).catch((err) => { cache.delete(id); throw err; }));
+    return cache.get(id);
+  }, []);
   useEffect(() => {
     if (!selectedId) {
       setBeneficiaryRows([]);
@@ -110,7 +135,7 @@ export default function Distributions() {
     }
     let cancelled = false;
     setBeneficiaryLoading(true);
-    listDistributionBeneficiaries(selectedId)
+    loadBeneficiaries(selectedId)
       .then((rows) => {
         if (!cancelled) setBeneficiaryRows(rows);
       })
@@ -123,7 +148,7 @@ export default function Distributions() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [selectedId, loadBeneficiaries]);
 
   // Search: program name, commodity, venue, or date (as shown, e.g.
   // "Nov 18, 2026", or "November 18", "11/18/2026", "2026-11-18").
@@ -145,40 +170,32 @@ export default function Distributions() {
   const pageSize = useFitPageSize(tableRef, { remeasureKey: filtered.length > 0 });
   const { page, setPage, totalPages, pageItems } = usePagination(filtered, pageSize, [search, statusFilter, barangayFilter].join("|"));
   useCardLabels(tableRef);
-  const detailRef = useRef(null);
-  const revealDetail = useRevealDetail(detailRef);
 
   const selected = distributions.find((d) => d.id === selectedId) ?? null;
 
   function handleCreated(newDist) {
     setDistributions((prev) => [newDist, ...prev]);
-    setSelectedId(newDist.id);
     setModal(null);
+    openDistribution(newDist.id);
     setToast({ tone: "success", message: "Distribution recorded." });
   }
 
   function handleUpdated(updated) {
     setDistributions((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    beneficiaryCache.current.delete(updated.id);
     setModal(null);
     setToast({ tone: "success", message: "Distribution updated." });
   }
 
   function handleDeleted(deletedId) {
-    setDistributions((prev) => {
-      const next = prev.filter((d) => d.id !== deletedId);
-      if (selectedId === deletedId) {
-        const stillVisible = filtered.filter((d) => d.id !== deletedId);
-        setSelectedId(stillVisible[0]?.id ?? next[0]?.id ?? null);
-      }
-      return next;
-    });
+    setDistributions((prev) => prev.filter((d) => d.id !== deletedId));
+    if (selectedId === deletedId) closeDistribution();
     setToast({ tone: "success", message: "Distribution deleted." });
   }
 
   return (
     <div className="agri-fill-root">
-      <div className={`agri-split${selected ? " has-detail" : ""}`}>
-        <div className="agri-card agri-fill-card" style={{ padding: 16 }}>
+      <div className="agri-card agri-fill-card" style={{ padding: 16 }}>
           {loadError && (
             <div className="agri-pill red" style={{ display: "block", marginBottom: 14, padding: "8px 12px" }}>
               {loadError}
@@ -213,15 +230,13 @@ export default function Distributions() {
                 {pageItems.map((d) => (
                   <tr
                     key={d.id}
-                    {...rowLinkProps(() => {
-                      setSelectedId(d.id);
-                      revealDetail();
-                    }, { selected: d.id === selectedId })}
+                    {...rowLinkProps(() => openDistribution(d.id), { selected: d.id === selectedId })}
+                    onMouseEnter={() => loadBeneficiaries(d.id).catch(() => {})}
                   >
                     <td>{formatDate(d.date)}</td>
                     <td>{d.barangay}</td>
                     <td>{d.cropType}</td>
-                    <td className="agri-cell-truncate" title={d.program || undefined}>
+                    <td className="agri-dist-program">
                       {d.program ? <span className="agri-row-title">{d.program}</span> : <span className="agri-muted">—</span>}
                     </td>
                     <td>
@@ -249,118 +264,29 @@ export default function Distributions() {
             )}
           </div>
 
-          <TableFooter page={page} pageSize={pageSize} total={filtered.length} totalPages={totalPages} onPageChange={setPage} noun={["distribution", "distributions"]} />
-        </div>
 
-        {selected && (
-          <div ref={detailRef} className="agri-card agri-fill-card" style={{ padding: 18 }}>
-            <div className="agri-panel-header" style={{ alignItems: "flex-start" }}>
-              <div style={{ fontWeight: 700 }}>Distribution Details</div>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-                <StatusBadge
-                  key={selected.id}
-                  distribution={selected}
-                  canChange={isMAO}
-                  onSaved={(updated) => {
-                    setDistributions((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-                    setToast({ tone: "success", message: "Distribution marked as completed. The farmers were notified." });
-                  }}
-                  onError={(message) => setToast({ tone: "error", message })}
-                />
-                {selected.status === "Completed" && (
-                  <div className="agri-muted" style={{ fontSize: "0.72rem", whiteSpace: "nowrap" }}>Completed on {completedOn(selected)}</div>
-                )}
-              </div>
-            </div>
-            <div className="agri-muted" style={{ fontSize: "0.8rem", marginBottom: 10 }}>
-              {formatDate(selected.date)}
-            </div>
-
-            <div className="agri-detail-body">
-            <div className="agri-detail-row"><div><div className="agri-detail-label">Program</div>{selected.program}</div></div>
-            <div className="agri-detail-row"><div><div className="agri-detail-label">Barangay</div>{selected.barangay}</div></div>
-            <div className="agri-detail-row"><div><div className="agri-detail-label">Venue</div>{selected.venue}</div></div>
-            <div className="agri-detail-row"><div><div className="agri-detail-label">Funding Source</div>{selected.fundingSource || "—"}</div></div>
-            <div className="agri-detail-row"><div><div className="agri-detail-label">Total Beneficiaries</div>{selected.beneficiaries} Farmers</div></div>
-            {selected.remarks && (
-              <div className="agri-detail-row"><div><div className="agri-detail-label">Remarks</div>{selected.remarks}</div></div>
-            )}
-
-            <div style={{ fontWeight: 700, fontSize: "0.8rem", marginTop: 16, marginBottom: 8 }}>Beneficiaries</div>
-            {beneficiaryLoading ? (
-              <div className="agri-muted" style={{ fontSize: "0.78rem" }}>Loading beneficiaries…</div>
-            ) : beneficiaryRows.length === 0 ? (
-              <div className="agri-muted" style={{ fontSize: "0.78rem" }}>No farmers tagged for this distribution yet.</div>
-            ) : (
-              <div className="agri-beneficiary-table-wrap">
-                <table className="agri-table">
-                  <thead><tr><th>Farmer</th><th className="text-end">Farm Size (ha)</th><th className="text-end">Rate</th><th className="text-end">Qty</th></tr></thead>
-                  <tbody>
-                    {beneficiaryRows.map((row) => (
-                      <tr key={row.claimId}>
-                        <td>
-                          {row.firstName} {row.lastName}
-                          {row.farmerDeleted && <span className="agri-muted"> (removed)</span>}
-                          {row.adjusted && <span className="agri-tag-adjusted">Adjusted</span>}
-                          <span className="agri-beneficiary-sub">RSBSA {row.rsbsaNo}</span>
-                          {row.adjusted && row.adjustmentReason && <div className="agri-adjusted-note">Reason: {row.adjustmentReason}</div>}
-                        </td>
-                        <td className="text-end">{row.farmSize > 0 ? row.farmSize.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</td>
-                        <td className="text-end">{formatRate(row.rate)}</td>
-                        <td className="agri-beneficiary-qty-cell text-end">{formatQuantity(row.quantity, row.unit)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div style={{ fontWeight: 700, fontSize: "0.8rem", marginTop: 16, marginBottom: 8 }}>Items Distributed</div>
-            <div className="agri-table-wrap">
-              <table className="agri-table">
-                <thead><tr><th>Item</th><th>Quantity</th><th>Unit</th></tr></thead>
-                <tbody>
-                  {selected.items.map((item) => (
-                    <tr key={item.name}>
-                      <td>{item.name}</td>
-                      <td>{item.quantity.toLocaleString()}</td>
-                      <td>{item.unit}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            </div>
-
-            {/* Edit | Delete side by side, then Print. The Farmers'
-                Association President sees only Print. */}
-            <div className="agri-detail-actions">
-              {isMAO && (
-                <div className="agri-detail-actions-row">
-                  <button
-                    type="button"
-                    className="btn agri-detail-btn agri-detail-btn-edit d-flex align-items-center justify-content-center gap-2"
-                    onClick={() => setModal({ mode: "edit", distribution: selected })}
-                  >
-                    <Pencil size={16} /> Edit
-                  </button>
-
-                  <DeleteDistributionButton distribution={selected} onDeleted={handleDeleted} onError={(message) => setToast({ tone: "error", message })} />
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="btn agri-detail-btn agri-detail-btn-print w-100 d-flex align-items-center justify-content-center gap-2"
-                onClick={() => window.open(`/print/distributions/${selected.id}`, "_blank", "noopener,noreferrer")}
-              >
-                <Printer size={16} /> Print Distribution Report
-              </button>
-            </div>
-          </div>
-        )}
+        <TableFooter page={page} pageSize={pageSize} total={filtered.length} totalPages={totalPages} onPageChange={setPage} noun={["distribution", "distributions"]} />
       </div>
+
+      {selected && (
+        <DistributionDrawer
+          distribution={selected}
+          isMAO={isMAO}
+          beneficiaries={beneficiaryRows}
+          beneficiariesLoading={beneficiaryLoading}
+          onClose={closeDistribution}
+          onEdit={() => setModal({ mode: "edit", distribution: selected })}
+          onStatusSaved={(updated) => {
+            setDistributions((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+            setToast({ tone: "success", message: "Distribution marked as completed. The farmers were notified." });
+          }}
+          onDeleted={handleDeleted}
+          onError={(message) => setToast({ tone: "error", message })}
+        />
+      )}
+      {routeId && !selected && !loading && (
+        <Toast message="That distribution isn't on the list (it may have been deleted)." tone="error" onDone={closeDistribution} />
+      )}
 
       {modal && (
         <DistributionModal
@@ -375,6 +301,114 @@ export default function Distributions() {
       )}
 
       {toast && <Toast message={toast.message} tone={toast.tone} onDone={() => setToast(null)} />}
+    </div>
+  );
+}
+
+// A distribution's details, opened from the list (like the Farmer Profile
+// drawer): the program, date, barangay and status; venue, funding,
+// commodity and rate, quantity, beneficiaries; Edit | Delete and Print.
+function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiariesLoading, onClose, onEdit, onStatusSaved, onDeleted, onError }) {
+  useEscapeToClose(true, onClose);
+  const closeRef = useRef(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, [d.id]);
+  const item = d.items[0];
+  const rates = [...new Set(beneficiaries.map((b) => b.rate).filter((r) => r > 0))];
+  const totalFarm = Math.round(beneficiaries.reduce((a, b) => a + (b.farmSize || 0), 0) * 100) / 100;
+  return (
+    <div className="agri-drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="agri-drawer agri-dist-drawer" role="dialog" aria-modal="true" aria-labelledby="dist-drawer-title">
+        <header className="agri-drawer-header">
+          <div className="agri-drawer-topline">
+            <span className="agri-drawer-eyebrow">Distribution</span>
+            <button ref={closeRef} type="button" className="agri-icon-btn" aria-label="Close distribution details" onClick={onClose}>
+              <X size={16} />
+            </button>
+          </div>
+          <div className="agri-dist-drawer-head">
+            <div style={{ minWidth: 0 }}>
+              <h2 id="dist-drawer-title" className="agri-dist-drawer-title">{d.program || "Distribution"}</h2>
+              <div className="agri-muted agri-dist-drawer-meta">{formatDateLong(d.date)} · Barangay {d.barangay || "—"}</div>
+            </div>
+            <div className="agri-dist-drawer-status">
+              <StatusBadge key={d.id} distribution={d} canChange={isMAO} onSaved={onStatusSaved} onError={onError} />
+              {d.status === "Completed" && <div className="agri-muted" style={{ fontSize: "0.72rem", whiteSpace: "nowrap" }}>Completed on {completedOn(d)}</div>}
+            </div>
+          </div>
+        </header>
+
+        <div className="agri-drawer-body">
+          <div className="agri-dist-drawer-grid">
+            <div><div className="agri-detail-label">Venue</div>{d.venue || "—"}</div>
+            <div><div className="agri-detail-label">Funding Source</div>{d.fundingSource || "—"}</div>
+            <div className="wide">
+              <div className="agri-detail-label">Commodity</div>
+              {d.items.length ? d.items.map((i) => i.name).join(", ") : "—"}
+              {rates.length === 1 && <span className="agri-muted"> · {formatRate(rates[0])}</span>}
+            </div>
+            <div>
+              <div className="agri-detail-label">{d.allocationKg != null ? "Total Quantity / Allocation" : "Total Quantity"}</div>
+              {item ? formatItemsTotal(d.items) : "—"}
+              {d.allocationKg != null && <span className="agri-muted"> of {formatKg(d.allocationKg)}</span>}
+            </div>
+            <div><div className="agri-detail-label">Total Beneficiaries</div>{d.taggedBeneficiaryCount || d.beneficiaries} farmers{totalFarm > 0 ? <span className="agri-muted"> · {totalFarm.toLocaleString()} ha</span> : null}</div>
+            {d.remarks && <div className="wide"><div className="agri-detail-label">Remarks</div>{d.remarks}</div>}
+          </div>
+
+          <div className="agri-detail-section-title" style={{ marginTop: 18 }}>Beneficiaries</div>
+          {beneficiariesLoading && beneficiaries.length === 0 ? (
+            <div className="agri-muted" style={{ fontSize: "0.8rem" }}>Loading beneficiaries…</div>
+          ) : beneficiaries.length === 0 ? (
+            <div className="agri-muted" style={{ fontSize: "0.8rem" }}>No farmers tagged for this distribution yet.</div>
+          ) : (
+            <div className="agri-dist-beneficiaries">
+              <table className="agri-table">
+                <thead>
+                  <tr><th>Farmer</th><th>RSBSA No.</th><th className="text-end">Farm Size</th><th className="text-end">Rate</th><th className="text-end">Qty</th></tr>
+                </thead>
+                <tbody>
+                  {beneficiaries.map((row) => (
+                    <tr key={row.claimId}>
+                      <td>
+                        {row.firstName} {row.lastName}
+                        {row.farmerDeleted && <span className="agri-muted"> (removed)</span>}
+                        {row.adjusted && <span className="agri-tag-adjusted">Adjusted</span>}
+                        {row.adjusted && row.adjustmentReason && <div className="agri-adjusted-note">Reason: {row.adjustmentReason}</div>}
+                      </td>
+                      <td className="agri-nowrap">{row.rsbsaNo}</td>
+                      <td className="text-end">{row.farmSize > 0 ? `${row.farmSize.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha` : "—"}</td>
+                      <td className="text-end">{formatRate(row.rate)}</td>
+                      <td className="text-end agri-nowrap">{formatQuantity(row.quantity, row.unit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Edit | Delete side by side, then Print. The Farmers' Association
+            President sees only Print. */}
+        <footer className="agri-dist-drawer-footer">
+          {isMAO && (
+            <div className="agri-detail-actions-row">
+              <button type="button" className="btn agri-detail-btn agri-detail-btn-edit d-flex align-items-center justify-content-center gap-2" onClick={onEdit}>
+                <Pencil size={16} /> Edit
+              </button>
+              <DeleteDistributionButton distribution={d} onDeleted={onDeleted} onError={onError} />
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn agri-detail-btn agri-detail-btn-print w-100 d-flex align-items-center justify-content-center gap-2"
+            onClick={() => window.open(`/print/distributions/${d.id}`, "_blank", "noopener,noreferrer")}
+          >
+            <Printer size={16} /> Print Distribution Report
+          </button>
+        </footer>
+      </aside>
     </div>
   );
 }

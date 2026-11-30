@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import PrintLayout, { KV, Signatures } from "../components/print/PrintLayout.jsx";
+import PrintLayout, { Cols, KV, Signatures } from "../components/print/PrintLayout.jsx";
 import { getDistribution, listPrintBeneficiaries } from "../lib/api/distributions.js";
 import { friendlyError } from "../lib/friendlyError.js";
 import { acknowledgementLabel, dateReceived } from "../lib/distributionStatus.js";
@@ -42,7 +42,7 @@ export default function PrintDistribution() {
   const totalQty = d.items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <PrintLayout title="Distribution Report" subtitle={`Distribution No. ${d.id} · ${eventDateLong}`} backTo="/distributions" barangayLine={d.barangay ? `Barangay ${d.barangay}` : ""}>
+    <PrintLayout title="Distribution Report" subtitle={`Distribution No. ${d.id} · ${eventDateLong}`} backTo="/distributions" landscape orientationKey="Distribution Report" barangayLine={d.barangay ? `Barangay ${d.barangay}` : ""}>
       <div className="pr-section">
         <div className="pr-section-label">Distribution Details</div>
         <div className="pr-kv-grid">
@@ -108,64 +108,58 @@ function BeneficiaryList({ distribution: d, beneficiaries, eventDateLong }) {
   const sizes = new Map(beneficiaries.map((b) => [b.farmerId, b.farmSize || 0]));
   const totalHectares = Math.round([...sizes.values()].reduce((sum, n) => sum + n, 0) * 100) / 100;
   const sameUnit = beneficiaries.length > 0 && beneficiaries.every((b) => b.unit === beneficiaries[0].unit);
+  const unit = sameUnit ? beneficiaries[0].unit : "";
+  // One commodity for everyone: named once in the subtitle, no column.
+  const oneCommodity = beneficiaries.length > 0 && beneficiaries.every((b) => b.commodity === beneficiaries[0].commodity) ? beneficiaries[0].commodity : null;
   const acknowledgement = acknowledgementLabel(d);
   const received = dateReceived(d);
+  const widths = oneCommodity
+    ? { portrait: [4, 17, 20.5, 5, 8, 8.5, 13.5, 10, 13.5], landscape: [4, 13, 25, 5, 7, 7, 11, 9, 19] }
+    : { portrait: [4, 16, 16, 5, 12, 7, 7.5, 13.5, 9, 10], landscape: [4, 12, 21, 4, 13, 6, 6, 10, 9, 15] };
 
   return (
     <section className="pr-beneficiaries">
       <div className="pr-title-block">
         <div className="pr-title">List of Beneficiaries</div>
-        <div className="pr-subtitle">{`Distribution No. ${d.id} · ${d.program} · ${eventDateLong}`}</div>
+        <div className="pr-subtitle">{[`Distribution No. ${d.id}`, d.program, oneCommodity, eventDateLong].filter(Boolean).join(" · ")}</div>
       </div>
 
       {beneficiaries.length > 0 ? (
         <table className="pr-items-table pr-beneficiary-table">
-          <colgroup>
-            <col className="pr-bcol-rsbsa" />
-            <col className="pr-bcol-name" />
-            <col className="pr-bcol-sex" />
-            <col className="pr-bcol-commodity" />
-            <col className="pr-bcol-farm" />
-            <col className="pr-bcol-qty" />
-            <col className="pr-bcol-unit" />
-            <col className="pr-bcol-ack" />
-            <col className="pr-bcol-date" />
-            <col className="pr-bcol-sign" />
-          </colgroup>
+          <Cols {...widths} />
           <thead>
             <tr>
+              <th className="pr-num">No.</th>
               <th>RSBSA No.</th>
               <th>Name of Beneficiary</th>
-              <th className="pr-bnarrow">Sex</th>
-              <th>Commodity</th>
-              <th className="pr-num">Farm Size (ha)</th>
-              <th className="pr-num">Qty Received</th>
-              <th className="pr-bnarrow">Unit</th>
-              <th>Acknow&shy;ledgement</th>
-              <th>Date Received</th>
+              <th className="pr-center">Sex</th>
+              {!oneCommodity && <th>Commodity</th>}
+              <th className="pr-num">Farm (ha)</th>
+              <th className="pr-num">Qty{unit ? ` (${unit})` : ""}</th>
+              <th className="pr-center">Acknowledged</th>
+              <th className="pr-center">Date Rcvd</th>
               <th>Signature</th>
             </tr>
           </thead>
           <tbody>
-            {beneficiaries.map((b) => (
+            {beneficiaries.map((b, i) => (
               <tr key={b.claimId}>
+                <td className="pr-num">{i + 1}</td>
                 <td className="pr-nowrap">{b.rsbsaNo}</td>
                 <td>{b.name}</td>
-                <td className="pr-bnarrow">{b.sex}</td>
-                <td>{b.commodity}</td>
+                <td className="pr-center">{b.sex}</td>
+                {!oneCommodity && <td>{b.commodity}</td>}
                 <td className="pr-num">{hectares(b.farmSize)}</td>
-                <td className="pr-num">{b.quantity.toLocaleString()}</td>
-                <td className="pr-bnarrow">{b.unit}</td>
-                <td className="pr-nowrap">{acknowledgement}</td>
-                <td className="pr-nowrap">{received}</td>
+                <td className="pr-num pr-nowrap">{b.quantity.toLocaleString()}{unit ? "" : ` ${b.unit}`}</td>
+                <td className="pr-center pr-nowrap">{acknowledgement}</td>
+                <td className="pr-center pr-nowrap">{received}</td>
                 <td />
               </tr>
             ))}
             <tr className="pr-items-total">
-              <td colSpan={4}>Total: {farmerCount} {farmerCount === 1 ? "farmer" : "farmers"}</td>
+              <td colSpan={oneCommodity ? 4 : 5}>Total: {farmerCount} {farmerCount === 1 ? "farmer" : "farmers"}</td>
               <td className="pr-num">{hectares(totalHectares)}</td>
-              <td className="pr-num">{totalQty.toLocaleString()}</td>
-              <td className="pr-bnarrow">{sameUnit ? beneficiaries[0].unit : ""}</td>
+              <td className="pr-num pr-nowrap">{totalQty.toLocaleString()}</td>
               <td colSpan={3} />
             </tr>
           </tbody>

@@ -4,6 +4,7 @@
 import { listSubmissions } from "./api/cropValidation.js";
 import { listHarvestReports } from "./api/harvest.js";
 import { inBarangay } from "./listMatch.js";
+import { fetchFresh } from "./dataCache.js";
 
 export const KINDS = { planting: "Proof of planting", harvest: "Harvest" };
 
@@ -117,8 +118,9 @@ function fromHarvest(h) {
 
 export const toItem = { planting: fromPlanting, harvest: fromHarvest };
 
+// The Dashboard's copies are reused when they're under a minute old.
 export async function loadInbox() {
-  const [planting, harvest] = await Promise.all([listSubmissions(), listHarvestReports()]);
+  const [planting, harvest] = await Promise.all([fetchFresh(listSubmissions, 60_000), fetchFresh(listHarvestReports, 60_000)]);
   return [...planting.map(fromPlanting), ...harvest.map(fromHarvest)].sort((a, b) => new Date(b.date) - new Date(a.date));
 }
 

@@ -160,10 +160,12 @@ const PRINT_BENEFICIARY_SELECT = `
   commodities ( name, unit )
 `;
 
+// "Caburnay, Analyn T." — the initial (and suffix) stay on the first name's
+// line when a printed name wraps (no single letter on its own line).
 function masterlistName(f) {
   if (!f) return "";
-  const middle = f.middle_name ? ` ${f.middle_name.trim()[0]}.` : "";
-  const ext = f.extension_name ? ` ${f.extension_name.trim()}` : "";
+  const middle = f.middle_name ? `\u00a0${f.middle_name.trim()[0]}.` : "";
+  const ext = f.extension_name ? `\u00a0${f.extension_name.trim()}` : "";
   return `${f.surname}, ${f.first_name}${middle}${ext}`;
 }
 
