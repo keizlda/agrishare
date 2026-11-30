@@ -88,8 +88,8 @@ export default function FarmerProfileDrawer({ farmer, showAccount, onClose }) {
   const age = ageOn(f.birthDate);
 
   return (
-    <div className="agri-drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="agri-drawer" role="dialog" aria-modal="true" aria-labelledby="farmer-profile-name">
+    <div className="agri-drawer-backdrop agri-popup-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="agri-drawer agri-popup" role="dialog" aria-modal="true" aria-labelledby="farmer-profile-name">
         <header className="agri-drawer-header">
           <div className="agri-drawer-topline">
             <span className="agri-drawer-eyebrow">Farmer Profile</span>
@@ -140,7 +140,7 @@ export default function FarmerProfileDrawer({ farmer, showAccount, onClose }) {
             </div>
             {/* An empty Farm Size is saved as 0. */}
             <Info label="Farm Size (ha)" value={f.farmSize ? f.farmSize : null} />
-            <Info label="Farm Location" value={f.farmLocation} wide />
+            <Info label="Farm Location" value={f.farmLocation} />
             {f.farmLatitude != null && f.farmLongitude != null && (
               <Info
                 label="Farm GPS Point"
