@@ -292,16 +292,69 @@ export async function markAllBeneficiariesReceived(eventId) {
 // hectare needs its adjustmentReason (the database refuses it otherwise).
 // recompute: the admin chose to use the commodity's current rate for a row
 // saved with an older one (otherwise an unchanged row keeps its saved rate).
+// adjustment: a quantity changed in the Adjust quantity window this time —
+// { reason, attachments: [{ path, name }] }; the database refuses an
+// adjustment without a reason (10+ characters) and a supporting document.
 const toBeneficiaryPayload = (list) =>
   list.map((b) => ({
     farmer_id: b.farmerId,
     quantity_received: b.quantity,
     duplicate_override_reason: b.overrideReason || null,
-    adjustment_reason: b.adjustmentReason || null,
+    adjustment_reason: b.adjustment?.reason ?? (b.adjustmentReason || null),
+    ...(b.adjustment ? { adjusted: true, attachments: b.adjustment.attachments.map(({ path, name }) => ({ path, name })) } : {}),
     ...(b.recompute ? { recompute: true } : {}),
     // A rate for this distribution only (the commodity keeps its own).
     ...(b.rate != null ? { rate: b.rate } : {}),
   }));
+
+// ---------------------------------------------------------------------------
+// Quantity adjustments: supporting documents (private bucket, MAO Admin) and
+// the history of each adjustment.
+// ---------------------------------------------------------------------------
+const ADJUSTMENT_BUCKET = "distribution-adjustments";
+export const ADJUSTMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const isAdjustmentFileType = (file) => /^image\//.test(file.type) || file.type === "application/pdf";
+
+// Uploads one document chosen in the Adjust quantity window: { path, name, size, type }.
+export async function uploadAdjustmentDocument(file) {
+  const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-80) || "document";
+  const path = `pending/${crypto.randomUUID()}/${safe}`;
+  const { error } = await supabase.storage.from(ADJUSTMENT_BUCKET).upload(path, file, { contentType: file.type });
+  if (error) throw error;
+  return { path, name: file.name, size: file.size, type: file.type };
+}
+
+// A document removed from the window before the adjustment is saved.
+export async function removeAdjustmentDocument(path) {
+  const { error } = await supabase.storage.from(ADJUSTMENT_BUCKET).remove([path]);
+  if (error) throw error;
+}
+
+export async function adjustmentDocumentUrl(path) {
+  const { data, error } = await supabase.storage.from(ADJUSTMENT_BUCKET).createSignedUrl(path, 600);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+// Every adjustment of one farmer's quantity in a distribution, newest first.
+export async function listQuantityAdjustments(eventId, farmerId) {
+  const { data, error } = await supabase
+    .from("distribution_claim_adjustments")
+    .select("adjustment_id, old_quantity, new_quantity, reason, attachments, adjusted_at, adjuster:profiles!adjusted_by ( full_name )")
+    .eq("event_id", eventId)
+    .eq("farmer_id", farmerId)
+    .order("adjusted_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.adjustment_id,
+    oldQuantity: numberOrNull(r.old_quantity),
+    newQuantity: Number(r.new_quantity),
+    reason: r.reason,
+    attachments: r.attachments ?? [],
+    at: r.adjusted_at,
+    by: r.adjuster?.full_name ?? "MAO Admin",
+  }));
+}
 
 // Ids from a <select> arrive as text; numeric ones are sent as numbers.
 const idOf = (v) => (v === "" || v == null ? null : /^\d+$/.test(String(v)) ? Number(v) : v);

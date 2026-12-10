@@ -9,6 +9,8 @@ import EmptyState from "../components/ui/EmptyState.jsx";
 import Toast from "../components/ui/Toast.jsx";
 import DateInput from "../components/ui/DateInput.jsx";
 import FarmerTagInput from "../components/distributions/FarmerTagInput.jsx";
+import AdjustQuantityModal from "../components/distributions/AdjustQuantityModal.jsx";
+import AdjustmentHistoryModal from "../components/distributions/AdjustmentHistoryModal.jsx";
 import CommodityPicker from "../components/commodities/CommodityPicker.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useSupabaseList } from "../hooks/useSupabaseList.js";
@@ -309,7 +311,9 @@ export default function Distributions() {
 // drawer): the program, date, barangay and status; venue, funding,
 // commodity and rate, quantity, beneficiaries; Edit | Delete and Print.
 function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiariesLoading, onClose, onEdit, onStatusSaved, onDeleted, onError }) {
-  useEscapeToClose(true, onClose);
+  // A beneficiary's quantity adjustment history (its own window; Escape closes it first).
+  const [historyFor, setHistoryFor] = useState(null);
+  useEscapeToClose(!historyFor, onClose);
   const closeRef = useRef(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -375,6 +379,11 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
                         {row.firstName} {row.lastName}
                         {row.farmerDeleted && <span className="agri-muted"> (removed)</span>}
                         {row.adjusted && <span className="agri-tag-adjusted">Adjusted</span>}
+                        {row.adjusted && (
+                          <button type="button" className="agri-link-btn" style={{ marginLeft: 6, fontSize: "0.75rem" }} onClick={() => setHistoryFor(row)}>
+                            View history
+                          </button>
+                        )}
                         {row.adjusted && row.adjustmentReason && <div className="agri-adjusted-note">Reason: {row.adjustmentReason}</div>}
                       </td>
                       <td className="agri-nowrap">{row.rsbsaNo}</td>
@@ -409,6 +418,7 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
           </button>
         </footer>
       </aside>
+      {historyFor && <AdjustmentHistoryModal eventId={d.id} beneficiary={historyFor} canOpenFiles={isMAO} onClose={() => setHistoryFor(null)} />}
     </div>
   );
 }
@@ -568,8 +578,7 @@ function DeleteDistributionButton({ distribution, onDeleted, onError }) {
 // one saved on an older distribution is kept while the total stays within
 // it.)
 // ---------------------------------------------------------------------------
-const MAX_REASON_LENGTH = 200;
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const round2 =(n) => Math.round((Number(n) || 0) * 100) / 100;
 const fullName = (row) => `${row.firstName} ${row.lastName}`.trim();
 const farmersWord = (n) => (n === 1 ? "farmer" : "farmers");
 const isKgUnit = (unit) => String(unit ?? "").trim().toLowerCase() === "kg";
@@ -611,17 +620,28 @@ const rateOf = (commodity) => (commodity && isKgUnit(commodity.unit) && commodit
 // commodity's rate never alters it, unless the admin recomputes); anything
 // else uses `rateNow` — the commodity's current rate, or a rate chosen for
 // this distribution only.
+// "adjusted": a quantity other than the computed one — changed in the Adjust
+// quantity window this time (row.adjustment: reason + documents), or saved
+// as adjusted before.
 function quantityState(row, rateNow) {
   const unchanged = !!row.saved && !row.recompute && round2(row.quantity) === row.saved.quantity;
   const rate = unchanged ? row.saved.rate : rateNow;
   const size = unchanged ? row.farmSize : row.currentFarmSize;
   const computed = rate ? computeAllocation(rate, size) : null;
-  if (computed === null) return { state: unchanged ? "saved" : "manual", computed: null, rate: null, size };
+  if (computed === null) {
+    if (row.adjustment || (unchanged && row.saved.adjusted)) return { state: "adjusted", computed: null, rate: null, size };
+    return { state: unchanged ? "saved" : "manual", computed: null, rate: null, size };
+  }
   const qty = round2(row.quantity);
-  if (unchanged && row.saved.adjusted) return { state: "adjusted", computed, rate, size };
+  if (row.adjustment || (unchanged && row.saved.adjusted)) return { state: "adjusted", computed, rate, size };
   if (qty === computed) return { state: "auto", computed, rate, size };
   return { state: unchanged ? "saved" : "adjusted", computed, rate, size };
 }
+
+// An adjusted quantity that still needs the Adjust quantity window: changed
+// from the computed one, but not with a reason and documents this time (and
+// not an adjustment saved before).
+const needsAdjustment = (row, state) => state === "adjusted" && !row.adjustment && !(row.saved && !row.recompute && round2(row.quantity) === row.saved.quantity && row.saved.adjusted);
 
 function DistributionModal({ mode, distribution, commodities, barangays = [], onCommoditiesChange, onClose, onSaved }) {
   const editing = mode === "edit";
@@ -847,8 +867,17 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
     });
   }
 
-  function updateRow(farmerId, patch) {
-    setForm((f) => ({ ...f, taggedBeneficiaries: f.taggedBeneficiaries.map((r) => (r.farmerId === farmerId ? { ...r, ...patch } : r)) }));
+  // Adjust quantity: the new quantity with its reason and documents (saved
+  // with the distribution). Without a rate, the others share what's left.
+  const [adjusting, setAdjusting] = useState(null);
+  function saveAdjustment(row, { quantity, reason, attachments }) {
+    setForm((f) => {
+      const next = f.taggedBeneficiaries.map((r) =>
+        r.farmerId === row.farmerId ? { ...r, quantity, edited: true, adjustmentReason: reason, adjustment: { reason, attachments } } : r,
+      );
+      return { ...f, taggedBeneficiaries: byRate ? next : redistributeQuantities(next, f.quantity, unit) };
+    });
+    setAdjusting(null);
   }
 
   function updateTotalQuantity(value) {
@@ -1066,16 +1095,14 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
       const zero = rows.find((r) => !(Number(r.quantity) > 0));
       if (zero) {
         return byRate && !(states.get(zero.farmerId)?.size > 0)
-          ? `${fullName(zero)} has no farm size on record. Enter their quantity and a reason, or remove them.`
+          ? `${fullName(zero)} has no farm size on record. Use Adjust to give their quantity with a reason and a supporting document, or remove them.`
           : "Each farmer's quantity must be greater than 0.";
       }
       const split = rows.find((r) => isSplitQuantity(r.quantity, unit));
       if (split) return `Enter a whole number for ${fullName(split)}: ${wholeOnly}.`;
-      if (byRate) {
-        const missing = rows.find((r) => states.get(r.farmerId)?.state === "adjusted" && !r.adjustmentReason.trim());
-        if (missing) return `Give a short reason for the adjusted quantity of ${fullName(missing)}.`;
-        if (rows.some((r) => r.adjustmentReason.trim().length > MAX_REASON_LENGTH)) return `Keep each adjustment reason to ${MAX_REASON_LENGTH} characters or fewer.`;
-      } else if (form.quantity !== "" && total > 0 && Math.abs(taggedTotal - total) > 0.005) {
+      const missing = rows.find((r) => needsAdjustment(r, states.get(r.farmerId)?.state));
+      if (missing) return `${fullName(missing)}'s quantity differs from the computed one. Use Adjust to give a reason and a supporting document.`;
+      if (!byRate && form.quantity !== "" && total > 0 && Math.abs(taggedTotal - total) > 0.005) {
         return `The farmers' quantities add up to ${formatQuantity(taggedTotal, unit)}, but Total Quantity is ${formatQuantity(total, unit)}. Change them so they match.`;
       }
       if (!totalIsSum && form.quantity !== "" && isSplitQuantity(total, unit)) return `Enter a whole number for Total Quantity: ${wholeOnly}.`;
@@ -1122,6 +1149,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
         ...(rateOverride != null ? { rate: rateOverride } : {}),
         overrideReason: r.duplicate ? overrideReason.trim() : r.overrideReason || "",
         adjustmentReason: states.get(r.farmerId)?.state === "adjusted" ? r.adjustmentReason.trim() : "",
+        ...(r.adjustment ? { adjustment: r.adjustment } : {}),
       }));
       const quantity = byRate ? taggedTotal : form.quantity;
       // An older distribution's saved barangay allocation stays while the
@@ -1347,7 +1375,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                     </tr>
                     {g.rows.map((row) => {
                       const { state, computed, rate, size } = states.get(row.farmerId) ?? { state: "manual" };
-                      const reasonMissing = showReasonErrors && state === "adjusted" && !row.adjustmentReason.trim();
+                      const reasonMissing = showReasonErrors && needsAdjustment(row, state);
                       const alsoVia = [...row.viaTypes.slice(g.key.startsWith("t") ? 1 : 0).map(typeName), ...(row.byName && g.key !== "name" ? ["added by name"] : [])];
                       return (
                         <Fragment key={row.farmerId}>
@@ -1379,17 +1407,12 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                             <td className="agri-col-farm text-end">{formatHectares(size ?? row.currentFarmSize)}</td>
                             <td className="agri-col-farm text-end">{rate ? formatRate(rate) : "—"}</td>
                             <td className="agri-beneficiary-qty-cell text-end">
-                              <input
-                                type="number"
-                                min="0"
-                                step={isWholeUnit(unit) ? "1" : "0.01"}
-                                className="agri-beneficiary-qty-input text-end"
-                                aria-label={`Quantity for ${fullName(row)} (${unit})`}
-                                value={row.quantity}
-                                onChange={(e) => updateRow(row.farmerId, { quantity: e.target.value, edited: true })}
-                                disabled={saving}
-                              />
+                              {/* Read-only: a different quantity goes through Adjust quantity. */}
+                              <span className="agri-beneficiary-qty-value" aria-label={`Quantity for ${fullName(row)} (${unit})`}>{formatQuantity(round2(row.quantity), unit)}</span>
                               {state === "adjusted" && <span className="agri-tag-adjusted">Adjusted</span>}
+                              <button type="button" className="btn btn-sm btn-outline-secondary agri-adjust-btn" onClick={() => setAdjusting(row)} disabled={saving} aria-label={`Adjust quantity for ${fullName(row)}`}>
+                                Adjust
+                              </button>
                               {rate ? (
                                 <span className="agri-beneficiary-sub">
                                   {describeCalculation(size, rate)}
@@ -1408,15 +1431,17 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                           {state === "adjusted" && (
                             <tr className="agri-beneficiary-reason-row">
                               <td colSpan={5}>
-                                <input
-                                  className={`agri-beneficiary-reason-input${reasonMissing ? " is-invalid" : ""}`}
-                                  aria-label={`Reason for adjusting ${fullName(row)}'s quantity`}
-                                  maxLength={MAX_REASON_LENGTH}
-                                  placeholder={computed > 0 ? `Reason for changing from ${formatKg(computed)} (required)` : "No farm size on record: reason for this quantity (required)"}
-                                  value={row.adjustmentReason}
-                                  onChange={(e) => updateRow(row.farmerId, { adjustmentReason: e.target.value })}
-                                  disabled={saving}
-                                />
+                                {row.adjustment ? (
+                                  <span className="agri-adjust-note">
+                                    Reason: {row.adjustment.reason} · {row.adjustment.attachments.length} {row.adjustment.attachments.length === 1 ? "document" : "documents"} (saved with the distribution)
+                                  </span>
+                                ) : needsAdjustment(row, state) ? (
+                                  <span className={`agri-adjust-note${reasonMissing ? " text-danger" : ""}`}>
+                                    {computed > 0 ? `Differs from the computed ${formatKg(computed)}.` : "No farm size on record."} Use Adjust to give a reason and a supporting document.
+                                  </span>
+                                ) : (
+                                  <span className="agri-adjust-note">Reason: {row.adjustmentReason || "—"} (adjusted before)</span>
+                                )}
                               </td>
                             </tr>
                           )}
@@ -1438,6 +1463,18 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
               <label className="agri-form-label">Reason for allowing repeat distribution <span style={{ color: "var(--agri-red)" }}>*</span></label>
               <textarea required className="form-control" rows={2} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="Explain why these farmers are being tagged again this year" />
             </div>
+          )}
+
+          {adjusting && (
+            <AdjustQuantityModal
+              farmerName={fullName(adjusting)}
+              unit={unit}
+              currentQuantity={round2(adjusting.quantity)}
+              computedQuantity={states.get(adjusting.farmerId)?.computed ?? null}
+              initial={adjusting.adjustment ? { quantity: round2(adjusting.quantity), ...adjusting.adjustment } : null}
+              onCancel={() => setAdjusting(null)}
+              onSave={(adj) => saveAdjustment(adjusting, adj)}
+            />
           )}
 
           {confirmReopen && (
