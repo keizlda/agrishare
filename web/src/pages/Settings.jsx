@@ -1,24 +1,60 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, KeyRound, ListChecks, Save, SlidersHorizontal, UserCog, Users } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Landmark, MapPin, Save, ShieldCheck, SlidersHorizontal, Sprout, UserCog, Users } from "lucide-react";
 import Toast from "../components/ui/Toast.jsx";
-import ManagedLists from "../components/lists/ManagedLists.jsx";
+import ListPanel from "../components/settings/ListPanel.jsx";
+import { LIST_PANELS } from "../components/settings/listPanels.js";
 import FaPresidents from "../components/accounts/FaPresidents.jsx";
 import MaoUsers from "../components/accounts/MaoUsers.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { supabase } from "../lib/supabaseClient.js";
 import { getOrgSettings, updateOrgSettings } from "../lib/api/orgSettings.js";
+import { clearListCache, listAllEntries, listUsage } from "../lib/api/lists.js";
+import { listFaPresidents } from "../lib/api/faPresidents.js";
+import { listMaoUsers } from "../lib/api/maoUsers.js";
 import { friendlyError } from "../lib/friendlyError.js";
 import { CONTACT_ERROR, CONTACT_PLACEHOLDER, contactInput, isValidContact } from "../lib/contact.js";
+
+// The MAO Admin's Settings menu. The chosen item is kept in the URL
+// (?tab=lists&list=sitios, ?tab=accounts&list=mao), so a refresh stays on it.
+const MENU = [
+  { group: "Office", items: [{ key: "general", label: "General", icon: SlidersHorizontal }] },
+  {
+    group: "Lists",
+    items: [
+      { key: "barangays", label: "Barangays", icon: Landmark },
+      { key: "sitios", label: "Sitios / Puroks", icon: MapPin },
+      { key: "associations", label: "Farmers' Associations", icon: Users },
+      { key: "types", label: "Types of Farmer", icon: Sprout },
+    ],
+  },
+  {
+    group: "Accounts",
+    items: [
+      { key: "fa", label: "FA Presidents", icon: UserCog },
+      { key: "mao", label: "MAO Users", icon: ShieldCheck },
+    ],
+  },
+];
+const LIST_KEYS = ["barangays", "sitios", "associations", "types"];
+
+function sectionFrom(params) {
+  const tab = params.get("tab");
+  const list = params.get("list");
+  if (tab === "fa" || tab === "mao") return tab; // older links
+  if (tab === "accounts") return list === "mao" ? "mao" : "fa";
+  if (tab === "lists") return LIST_KEYS.includes(list) ? list : "barangays";
+  return "general";
+}
+function paramsFor(key) {
+  if (key === "general") return {};
+  if (key === "fa" || key === "mao") return { tab: "accounts", list: key };
+  return { tab: "lists", list: key };
+}
 
 export default function Settings() {
   const { user } = useAuth();
   const isMAO = user?.role !== "FA President";
-  // MAO Admin: General (organization, password), Lists (barangays,
-  // sitios/puroks, farmers' associations, crops) and the Farmers'
-  // Association President accounts. ?tab=lists / ?tab=fa open the others.
-  const [params, setParams] = useSearchParams();
-  const tab = ["lists", "fa", "mao"].includes(params.get("tab")) ? params.get("tab") : "general";
 
   // General Information is org-wide config (MAO-only); Change Password is
   // per-user, so FA President reaches this same page for just that.
@@ -43,36 +79,110 @@ export default function Settings() {
     );
   }
 
-  return (
-    <div className="agri-fill-root">
-      <div className="agri-tabs" role="tablist" aria-label="Settings">
-        <button type="button" role="tab" aria-selected={tab === "general"} className={`agri-tab${tab === "general" ? " active" : ""}`} onClick={() => setParams({}, { replace: true })}>
-          <SlidersHorizontal size={14} /> General
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "lists"} className={`agri-tab${tab === "lists" ? " active" : ""}`} onClick={() => setParams({ tab: "lists" }, { replace: true })}>
-          <ListChecks size={14} /> Lists
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "fa"} className={`agri-tab${tab === "fa" ? " active" : ""}`} onClick={() => setParams({ tab: "fa" }, { replace: true })}>
-          <UserCog size={14} /> Farmers&apos; Association Presidents
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "mao"} className={`agri-tab${tab === "mao" ? " active" : ""}`} onClick={() => setParams({ tab: "mao" }, { replace: true })}>
-          <Users size={14} /> MAO Users
-        </button>
+  return <MaoSettings />;
+}
+
+const NO_USAGE = { sitios: {}, associations: {}, farmerTypes: {}, barangays: {}, crops: {} };
+
+// Left: the grouped menu with counts (stacked above the content on phones).
+// Right: one list or account table at a time, or the General settings.
+function MaoSettings() {
+  const [params, setParams] = useSearchParams();
+  const section = sectionFrom(params);
+  const [lists, setLists] = useState(null);
+  const [usage, setUsage] = useState(NO_USAGE);
+  const [listsError, setListsError] = useState("");
+  const [fa, setFa] = useState(null);
+  const [faError, setFaError] = useState("");
+  const [mao, setMao] = useState(null);
+  const [maoError, setMaoError] = useState("");
+
+  const loadLists = useCallback(() => {
+    clearListCache();
+    return Promise.all([listAllEntries(), listUsage().catch(() => null)])
+      .then(([l, u]) => {
+        setLists(l);
+        setUsage(u ?? NO_USAGE);
+        setListsError("");
+      })
+      .catch((err) => setListsError(friendlyError(err, "Couldn't load the lists.")));
+  }, []);
+  const loadFa = useCallback(
+    () => listFaPresidents().then((r) => { setFa(r); setFaError(""); }).catch((err) => setFaError(friendlyError(err, "Couldn't load the accounts."))),
+    [],
+  );
+  const loadMao = useCallback(
+    () => listMaoUsers().then((r) => { setMao(r); setMaoError(""); }).catch((err) => setMaoError(friendlyError(err, "Couldn't load the accounts."))),
+    [],
+  );
+  useEffect(() => {
+    loadLists();
+    loadFa();
+    loadMao();
+  }, [loadLists, loadFa, loadMao]);
+
+  const barangays = lists?.barangays ?? [];
+  const counts = {
+    barangays: lists?.barangays.length,
+    sitios: lists?.sitios.length,
+    associations: lists?.associations.length,
+    types: lists?.farmerTypes.length,
+    fa: fa?.length,
+    mao: mao?.length,
+  };
+
+  let content;
+  if (LIST_KEYS.includes(section)) {
+    const panel = LIST_PANELS[section];
+    content = listsError ? (
+      <div className="agri-card" style={{ padding: 16 }}>
+        <div className="agri-pill red" role="alert" style={{ display: "block", padding: "8px 12px" }}>{listsError}</div>
+        <button type="button" className="btn btn-sm btn-outline-secondary mt-3" onClick={loadLists}>Try again</button>
       </div>
-      {tab === "lists" ? (
-        <ManagedLists />
-      ) : tab === "fa" ? (
-        <FaPresidents />
-      ) : tab === "mao" ? (
-        <MaoUsers />
-      ) : (
-        <div className="agri-settings-scroll">
-          <div className="agri-settings-grid">
-            <GeneralInformation />
-            <ChangePassword />
-          </div>
+    ) : (
+      <ListPanel key={section} panel={panel} entries={lists?.[panel.kind] ?? null} barangays={barangays} usage={usage[panel.kind]} onChanged={loadLists} />
+    );
+  } else if (section === "fa") {
+    content = <FaPresidents rows={fa} barangays={barangays} loadError={faError} onChanged={() => { loadFa(); loadLists(); }} />;
+  } else if (section === "mao") {
+    content = <MaoUsers rows={mao} loadError={maoError} onChanged={loadMao} />;
+  } else {
+    content = (
+      <div className="agri-settings-scroll">
+        <div className="agri-settings-grid">
+          <GeneralInformation />
+          <ChangePassword />
         </div>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="agri-fill-root agri-settings">
+      <nav className="agri-card agri-settings-menu" aria-label="Settings">
+        {MENU.map((g) => (
+          <div key={g.group} className="agri-settings-group">
+            <div className="agri-settings-group-label">{g.group}</div>
+            {g.items.map(({ key, label, icon: Icon }) => {
+              const active = section === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`agri-settings-item${active ? " active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setParams(paramsFor(key), { replace: true })}
+                >
+                  <Icon size={16} />
+                  <span className="agri-settings-item-label">{label}</span>
+                  {counts[key] != null && <span className="agri-settings-count">{counts[key]}</span>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+      <div className="agri-settings-panel">{content}</div>
     </div>
   );
 }

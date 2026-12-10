@@ -4031,44 +4031,175 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   gap: 10px;
 }
 
-/* Settings → Lists: the list cards side by side (two, then four on wide
-   screens), each scrolling inside. */
-.agri-settings-scroll {
-  min-height: 0;
-}
-.agri-lists-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-}
-.agri-lists-scope {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: var(--agri-text-secondary);
-}
-.agri-lists-scope .form-select {
-  width: 240px;
-}
-.agri-lists-grid {
+/* ---------- Settings (MAO Admin) ----------
+   Left: the grouped menu with counts. Right: one list, account table or
+   the General settings at a time. On phones the menu stacks above, its
+   items wrapping as chips. */
+.agri-settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+  align-items: start;
 }
-/* Settings → Farmers' Association Presidents */
-.agri-fa-accounts {
+@media (min-width: 768px) {
+  .agri-settings {
+    grid-template-columns: 252px minmax(0, 1fr);
+  }
+}
+.agri-settings-menu {
+  padding: 10px;
+}
+.agri-settings-group + .agri-settings-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--agri-divider);
+}
+.agri-settings-group-label {
+  padding: 4px 10px 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--agri-text-muted);
+}
+.agri-settings-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--agri-text);
+  font-size: 0.86rem;
+  text-align: left;
+}
+.agri-settings-item:hover {
+  background: var(--agri-chip-bg);
+}
+.agri-settings-item.active {
+  background: var(--agri-primary-light);
+  color: var(--agri-primary-dark);
+  font-weight: 700;
+}
+.agri-settings-item > svg {
+  flex-shrink: 0;
+  color: var(--agri-icon-muted);
+}
+.agri-settings-item.active > svg {
+  color: var(--agri-primary-dark);
+}
+.agri-settings-item-label {
+  flex: 1;
+  min-width: 0;
+}
+.agri-settings-count {
+  min-width: 26px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--agri-chip-bg);
+  color: var(--agri-text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+.agri-settings-item.active .agri-settings-count {
+  background: var(--agri-card);
+  color: var(--agri-primary-dark);
+}
+@media (max-width: 767.98px) {
+  .agri-settings-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .agri-settings-group-label {
+    flex: 1 1 100%;
+    padding: 2px 4px;
+  }
+  .agri-settings-item {
+    width: auto;
+    border: 1px solid var(--agri-divider);
+    border-radius: 999px;
+    padding: 6px 12px;
+  }
+  .agri-settings-item.active {
+    border-color: var(--agri-primary);
+  }
+}
+.agri-settings-panel {
+  min-width: 0;
+  min-height: 0;
+}
+.agri-settings-card {
   padding: 16px;
 }
-.agri-fa-head {
+.agri-settings-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
+.agri-settings-title {
+  margin: 0 0 2px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.agri-settings-desc {
+  font-size: 0.8rem;
+}
+@media (max-width: 575.98px) {
+  .agri-settings-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .agri-settings-head > .btn {
+    justify-content: center;
+  }
+}
+.agri-settings-scroll {
+  min-height: 0;
+}
+/* Settings Edit windows */
+.agri-entry-fixed {
+  padding: 7px 12px;
+  border: 1px solid var(--agri-divider);
+  border-radius: var(--bs-border-radius, 8px);
+  background: var(--agri-chip-bg);
+  font-size: 0.9rem;
+}
+.agri-entry-uses {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--agri-text-muted);
+}
+.agri-entry-blocked {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--agri-red-bg);
+  color: var(--agri-red);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.agri-entry-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--agri-divider);
+  border-radius: 10px;
+}
+.agri-entry-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Settings → FA Presidents: the sign-in details shown once. */
 .agri-fa-cred {
   display: flex;
   justify-content: space-between;
@@ -4082,123 +4213,29 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   font-size: 1rem;
   letter-spacing: 0.04em;
 }
-@media (min-width: 861px) {
-  .agri-lists-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (min-width: 1280px) {
-  .agri-lists-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.agri-list-card {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.agri-list-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.agri-list-rows {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--agri-divider);
-  max-height: 420px;
-  overflow-y: auto;
-}
-.agri-list-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 7px 2px;
-  border-bottom: 1px solid var(--agri-divider);
-}
-.agri-list-row.inactive .agri-list-row-name {
-  color: var(--agri-text-muted);
-}
-.agri-list-row-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.agri-list-row-name {
-  font-size: 0.86rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.agri-list-row-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.72rem;
-  color: var(--agri-text-muted);
-}
-.agri-list-row-actions {
-  display: flex;
-  gap: 4px;
-}
-.agri-list-rename {
-  flex: 1 1 100%;
-}
-.agri-list-empty {
-  padding: 12px 2px;
-  font-size: 0.8rem;
-}
-.agri-list-foot {
-  margin-top: 8px;
-  font-size: 0.72rem;
-}
 @media (min-width: 1024px) {
-  /* The page doesn't scroll on fill pages: keep the tab bar its full height
-     (it was squashed to a sliver) and let the Farmers' Association
-     Presidents table scroll inside its card. */
-  .agri-app-fill .agri-fill-root > .agri-tabs {
-    flex-shrink: 0;
+  /* The page doesn't scroll on fill pages: the menu and the panel take the
+     full height; the table scrolls inside its card. */
+  .agri-app-fill .agri-fill-root.agri-settings {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
   }
-  .agri-app-fill .agri-fa-accounts {
-    flex: 1;
-    min-height: 0;
+  .agri-app-fill .agri-settings-menu {
+    overflow-y: auto;
+  }
+  .agri-app-fill .agri-settings-panel {
     display: flex;
     flex-direction: column;
   }
-  .agri-app-fill .agri-fa-accounts > * {
-    flex-shrink: 0;
-  }
-  .agri-app-fill .agri-fa-accounts > .agri-table-wrap {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow: auto;
+  .agri-app-fill .agri-settings-panel > .agri-fill-card {
+    flex: 1;
   }
   .agri-app-fill .agri-settings-scroll {
     flex: 1;
     overflow-y: auto;
   }
-  .agri-app-fill .agri-lists-wrap {
-    flex: 1;
-  }
-  .agri-app-fill .agri-lists-grid {
-    flex: 1;
-    min-height: 0;
-    grid-auto-rows: minmax(0, 1fr);
-  }
-  .agri-app-fill .agri-list-rows {
-    flex: 1;
-    min-height: 0;
-    max-height: none;
-  }
-}
-.agri-list-action-spacer {
-  width: 34px;
-  flex-shrink: 0;
 }
 
 /* ---- Announcements as posts (Create post window + feed) ---- */
@@ -4772,12 +4809,6 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
 }
 .agri-no-sitios .agri-link-btn {
   margin-left: 6px;
-}
-.agri-list-row-examples {
-  display: block;
-  font-size: 0.72rem;
-  font-weight: 400;
-  color: var(--agri-text-muted);
 }
 
 /* ---------- Distribution form: tag by type of farmer ---------- */

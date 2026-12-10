@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
-import { addEntry, removeSitio, renameEntry, setEntryActive } from "../../lib/api/lists.js";
+import { addEntry, listEntryUses, removeSitio, renameEntry, setEntryActive, usesText } from "../../lib/api/lists.js";
 import { MAX_LIST_NAME, checkName, cleanName } from "../../lib/listMatch.js";
 import { friendlyError } from "../../lib/friendlyError.js";
 import { useEscapeToClose } from "../../hooks/useEscapeToClose.js";
@@ -9,8 +9,8 @@ import { useEscapeToClose } from "../../hooks/useEscapeToClose.js";
 // "Manage sitios/puroks" (Farmers page): one barangay's sitio/purok list.
 // The Farmers' Association President manages their own barangay's (the
 // database enforces it); the MAO Admin chooses the barangay at the top.
-// Removing one that farmers have hides it from the list (they keep it);
-// one nobody has is deleted.
+// One that farmers have can't be deleted (move them to another sitio/purok
+// first); the server checks too.
 export default function ManageSitiosModal({ barangays, sitios, fixedBarangay = null, initialBarangayId = "", onSaved, onRemoved, onClose }) {
   const [barangayId, setBarangayId] = useState(fixedBarangay ? String(fixedBarangay.id) : String(initialBarangayId || ""));
   const [newName, setNewName] = useState("");
@@ -94,21 +94,33 @@ export default function ManageSitiosModal({ barangays, sitios, fixedBarangay = n
     }
   }
 
+  // Delete: first what uses it — one that farmers have can't be deleted.
+  async function askRemove(entry) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const inUse = usesText(await listEntryUses("sitios", entry.id));
+      if (inUse) setMessage({ tone: "error", text: `Can't delete ${entry.name}: ${inUse} use this. Move them to another sitio/purok first.` });
+      else setPendingRemove(entry);
+    } catch (err) {
+      setMessage({ tone: "error", text: friendlyError(err, "Couldn't check what uses it.") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(entry) {
-    setPendingRemove(null);
     setBusy(true);
     setMessage(null);
     try {
       const result = await removeSitio(entry.id);
       onRemoved(entry.id, result);
-      setMessage({
-        tone: "success",
-        text: result === "hidden" ? `${entry.name} is used by farmers, so it was hidden from the list. Those farmers keep it.` : `${entry.name} deleted.`,
-      });
+      setMessage({ tone: "success", text: `${entry.name} deleted.` });
     } catch (err) {
-      setMessage({ tone: "error", text: friendlyError(err, "Couldn't remove it.") });
+      setMessage({ tone: "error", text: friendlyError(err, "Couldn't delete it.") });
     } finally {
       setBusy(false);
+      setPendingRemove(null);
     }
   }
 
@@ -205,7 +217,7 @@ export default function ManageSitiosModal({ barangays, sitios, fixedBarangay = n
                           ) : (
                             <>
                               <button type="button" className="agri-icon-btn" onClick={() => { setEditing({ id: s.id, name: s.name, note: null }); setMessage(null); }} disabled={busy || !!editing} aria-label={`Rename ${s.name}`} title="Rename"><Pencil size={14} /></button>
-                              <button type="button" className="agri-icon-btn agri-type-remove" onClick={() => setPendingRemove(s)} disabled={busy || !!editing} aria-label={`Delete ${s.name}`} title="Delete"><Trash2 size={14} /></button>
+                              <button type="button" className="agri-icon-btn agri-type-remove" onClick={() => askRemove(s)} disabled={busy || !!editing} aria-label={`Delete ${s.name}`} title="Delete"><Trash2 size={14} /></button>
                             </>
                           )}
                         </td>
@@ -218,7 +230,7 @@ export default function ManageSitiosModal({ barangays, sitios, fixedBarangay = n
                 </tbody>
               </table>
             </div>
-            <div className="agri-field-hint">A sitio/purok that farmers have is hidden instead of deleted, so their records keep it.</div>
+            <div className="agri-field-hint">A sitio/purok that farmers have can&apos;t be deleted; move them to another sitio/purok first.</div>
           </div>
           <div className="agri-modal-footer">
             <button type="button" className="btn btn-agri-primary" onClick={onClose} disabled={busy}>Done</button>
@@ -229,10 +241,11 @@ export default function ManageSitiosModal({ barangays, sitios, fixedBarangay = n
       {pendingRemove && (
         <ConfirmDialog
           title={`Delete ${pendingRemove.name}?`}
-          message="It won't be offered for new farmers. If farmers already have it, it's hidden instead and stays on their records."
-          confirmLabel="Delete"
+          message="This can't be undone."
+          confirmLabel="Yes, delete"
+          busy={busy}
           onConfirm={() => remove(pendingRemove)}
-          onCancel={() => setPendingRemove(null)}
+          onCancel={() => !busy && setPendingRemove(null)}
         />
       )}
     </>

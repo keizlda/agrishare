@@ -11,7 +11,7 @@ export const LISTS = {
   associations: { table: "associations", title: "Farmers' Associations", noun: "farmers' association", addLabel: "Add new association", placeholder: "Select farmers' association" },
   crops: { table: "crop_types", title: "Crops", noun: "commodity/crop", addLabel: "Add new crop", placeholder: "Select commodity" },
   farmerTypes: { table: "farmer_types", title: "Types of Farmer", noun: "type of farmer", addLabel: "Add new type of farmer", placeholder: "Select type of farmer" },
-  barangays: { table: "barangays", title: "Barangays", noun: "barangay", addLabel: "Add new barangay", placeholder: "Select barangay", noDelete: true },
+  barangays: { table: "barangays", title: "Barangays", noun: "barangay", addLabel: "Add new barangay", placeholder: "Select barangay" },
 };
 const KINDS = Object.keys(LISTS);
 
@@ -93,13 +93,35 @@ async function updateEntry(kind, id, fields) {
 export const renameEntry = (kind, id, name, extra = {}) => updateEntry(kind, id, { name, ...extra });
 export const setEntryActive = (kind, id, isActive) => updateEntry(kind, id, { is_active: isActive });
 
-export async function deleteEntry(kind, id) {
+// What still uses an entry (Edit window): { farmers, sitios, associations,
+// distributions, posts, presidents } — only farmers for all but barangays.
+export async function listEntryUses(kind, id) {
+  const { data, error } = await supabase.rpc("list_entry_uses", { p_list: LISTS[kind].table, p_id: id });
+  if (error) throw error;
+  return data ?? {};
+}
+
+// "5 farmers", "45 farmers, 6 sitios/puroks and 1 Farmers' Association
+// President" — or "" when nothing uses it (the same wording as the server).
+const USE_LABELS = [
+  ["farmers", "farmer", "farmers"],
+  ["sitios", "sitio/purok", "sitios/puroks"],
+  ["associations", "farmers' association", "farmers' associations"],
+  ["distributions", "distribution", "distributions"],
+  ["posts", "post", "posts"],
+  ["presidents", "Farmers' Association President", "Farmers' Association Presidents"],
+];
+export function usesText(uses) {
+  const parts = USE_LABELS.filter(([k]) => Number(uses?.[k]) > 0).map(([k, one, many]) => `${uses[k]} ${Number(uses[k]) === 1 ? one : many}`);
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+// Deletes an entry nothing uses (the server refuses one still in use).
+export async function deleteListEntry(kind, id) {
   clearListCache();
-  const { error } = await supabase.from(LISTS[kind].table).delete().eq("id", id);
-  if (error) {
-    if (/foreign key/i.test(error.message ?? "")) throw new Error("It's used by farmer records, so it can only be deactivated.");
-    throw error;
-  }
+  const { error } = await supabase.rpc("delete_list_entry", { p_list: LISTS[kind].table, p_id: id });
+  if (error) throw error;
 }
 
 // Removes a sitio/purok (MAO Admin, or the Farmers' Association President

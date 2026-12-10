@@ -94,6 +94,48 @@ Deno.serve(async (req) => {
       return jsonResponse({ password });
     }
 
+    if (body.action === "delete") {
+      const userId = String(body.userId ?? "");
+      const { data: profile } = await admin.from("profiles").select("id, role, full_name, barangay_id").eq("id", userId).maybeSingle();
+      if (!profile || profile.role !== "fa_president") return jsonResponse({ error: "That Farmers' Association President account wasn't found." }, 404);
+      const { data: farmer } = await admin.from("farmers").select("farmer_id").eq("profile_id", userId).is("deleted_at", null).maybeSingle();
+      const { data: brgy } = await admin.from("barangays").select("name").eq("id", profile.barangay_id).maybeSingle();
+      const name = profile.full_name || "The account";
+      const where = brgy?.name ? ` (Barangay ${brgy.name})` : "";
+      let oldEmail: string | null = null;
+      if (farmer) {
+        // Back to being a farmer: the app sign-in (login ID) keeps working.
+        const { error: authErr } = await admin.auth.admin.updateUserById(userId, { app_metadata: { role: "farmer", barangay_id: null } });
+        if (authErr) return jsonResponse({ error: authErr.message }, 500);
+        const { error: upErr } = await admin.from("profiles").update({ role: "farmer", barangay_id: null }).eq("id", userId);
+        if (upErr) return jsonResponse({ error: upErr.message }, 500);
+      } else {
+        // Removed for good: signed out, can't sign in, and the email is
+        // free for a new account. The profile stays (names on records).
+        const { data: authUser } = await admin.auth.admin.getUserById(userId);
+        const { error: upErr } = await admin.from("profiles")
+          .update({ role: "farmer", barangay_id: null, is_active: false, deleted_at: new Date().toISOString() }).eq("id", userId);
+        if (upErr) return jsonResponse({ error: upErr.message }, 500);
+        const { error: authErr } = await admin.auth.admin.updateUserById(userId, {
+          email: `deleted-${userId}@agrishare.invalid`,
+          email_confirm: true,
+          ban_duration: "876000h",
+          app_metadata: { role: "farmer", barangay_id: null },
+        });
+        if (authErr) return jsonResponse({ error: authErr.message }, 500);
+        oldEmail = authUser?.user?.email ?? null;
+      }
+      await admin.from("audit_logs").insert({
+        actor_id: callerData.user.id, user_role: "mao_admin", table_name: "profiles", action: farmer ? "update" : "delete", record_id: userId,
+        summary: farmer
+          ? `${name} is no longer the Farmers' Association President${where}; back to farmer`
+          : `Farmers' Association President account deleted: ${name}${where}`,
+        changes: { old: { role: "fa_president", barangay_id: profile.barangay_id, full_name: profile.full_name, ...(farmer ? {} : { email: oldEmail }) }, new: { role: "farmer" } },
+        details: { id: userId }, barangay_id: profile.barangay_id,
+      });
+      return jsonResponse({ ok: true, backToFarmer: !!farmer });
+    }
+
     return jsonResponse({ error: `Unknown action: ${body.action}` }, 400);
   } catch (err) {
     console.error("manage-fa-account", err);

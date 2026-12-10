@@ -47,3 +47,6 @@ async function callAccountFn(body) {
 // Returns { userId, email, password }: the temporary password is shown once.
 export const createFaPresident = ({ fullName, email, contactNo, barangayId }) => callAccountFn({ action: "create", fullName, email, contactNo, barangayId: Number(barangayId) });
 export const resetFaPresidentPassword = (userId) => callAccountFn({ action: "reset-password", userId });
+// A president made from a farmer goes back to being a farmer (their app
+// sign-in stays); any other account is removed (its name stays on records).
+export const deleteFaPresident = (userId) => callAccountFn({ action: "delete", userId });
