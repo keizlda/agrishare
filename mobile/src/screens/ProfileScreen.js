@@ -155,7 +155,7 @@ export default function ProfileScreen({ navigation }) {
         </Section>
 
         <Section title="Farming Information">
-          <Row label="Farm Size" value={farmer?.farmSize} />
+          <Row label={(farmer?.farms?.length ?? 0) > 1 ? `Farm Size (${farmer.farms.length} farms)` : "Farm Size"} value={farmer?.farmSize} />
           <View style={[styles.itemRow, styles.dataRow]}>
             <Text style={styles.rowLabel}>Type of Farmer</Text>
             <View style={styles.typeChips}>
@@ -170,6 +170,19 @@ export default function ProfileScreen({ navigation }) {
           </View>
           <Row label="Farmers' Association" value={farmer?.association || "—"} last />
         </Section>
+
+        {(farmer?.farms ?? []).length > 0 && (
+          <Section title={farmer.farms.length > 1 ? "My Farms" : "My Farm"}>
+            {farmer.farms.map((fm, i) => (
+              <View key={fm.id} style={[styles.farmItem, i === farmer.farms.length - 1 && { borderBottomWidth: 0 }]}>
+                <Text style={styles.farmTitle}>Farm {fm.no}{fm.barangay ? ` · Barangay ${fm.barangay}` : ""}</Text>
+                <Text style={styles.farmLine}>
+                  {[fm.sitio, `${fm.sizeHa.toFixed(2)} ha`, fm.ownership, fm.pcic === "Yes" ? "PCIC insured" : null].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+            ))}
+          </Section>
+        )}
 
         <View style={styles.note}>
           <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
@@ -258,6 +271,9 @@ function Row({ label, value, last }) {
 
 const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32 },
+  farmItem: { paddingVertical: 10, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  farmTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
+  farmLine: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
 
   headerCard: {
     ...tabCard,

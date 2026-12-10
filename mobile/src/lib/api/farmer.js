@@ -5,7 +5,7 @@ const SELECT = `
   farmer_id, profile_id, rsbsa_no, surname, first_name, contact_no, status, org_affiliation,
   farmer_types ( id, name, sort_order ),
   addresses ( barangay, street, barangays ( name, center_lat, center_lng ) ),
-  farm_parcels ( farm_size_hectares, crops ( crop_type ) ),
+  farm_parcels ( parcel_id, parcel_no, farm_size_hectares, farm_location, ownership_type, is_pcic_insured, barangays ( name ), crops ( crop_type ) ),
   profiles!profile_id ( avatar_url, must_change_password )
 `;
 
@@ -13,7 +13,9 @@ const SELECT = `
 // mobile screen already expects from the old mock `currentFarmer` object.
 function mapFarmer(row) {
   const address = row.addresses?.[0];
-  const parcel = row.farm_parcels?.[0];
+  const parcels = [...(row.farm_parcels ?? [])].sort((a, b) => (a.parcel_no ?? 999) - (b.parcel_no ?? 999) || a.parcel_id - b.parcel_id);
+  const parcel = parcels[0];
+  const total = Math.round(parcels.reduce((a, p) => a + (Number(p.farm_size_hectares) || 0), 0) * 100) / 100;
   return {
     farmerId: row.farmer_id,
     profileId: row.profile_id,
@@ -28,9 +30,21 @@ function mapFarmer(row) {
     sitioPurok: address?.street ?? "",
     association: row.org_affiliation ?? "",
     contactNo: row.contact_no ?? "",
-    farmSize: parcel?.farm_size_hectares != null ? `${Number(parcel.farm_size_hectares).toFixed(2)} ha` : "—",
+    // Every farm added up.
+    farmSize: parcels.length ? `${total.toFixed(2)} ha` : "—",
     // Total farm size in hectares (every parcel), for suggested quantities.
-    farmSizeHa: Math.round((row.farm_parcels ?? []).reduce((a, p) => a + (Number(p.farm_size_hectares) || 0), 0) * 100) / 100,
+    farmSizeHa: total,
+    // Each farm (Farm 1 first), with its own barangay: the Profile lists
+    // them and proof of planting asks which one when there are several.
+    farms: parcels.map((p, i) => ({
+      id: p.parcel_id,
+      no: i + 1,
+      barangay: p.barangays?.name ?? "",
+      sitio: p.farm_location ?? "",
+      sizeHa: Number(p.farm_size_hectares) || 0,
+      ownership: p.ownership_type ?? "",
+      pcic: p.is_pcic_insured === true ? "Yes" : p.is_pcic_insured === false ? "No" : "Not Applicable",
+    })),
     // Types of farmer (one or more), e.g. Rice farmer and Livestock farmer,
     // in the MAO's list order.
     types: [...(row.farmer_types ?? [])]

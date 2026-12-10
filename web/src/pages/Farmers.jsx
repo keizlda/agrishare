@@ -89,15 +89,24 @@ const EMPTY_FORM = {
   barangayId: "",
   barangayLegacy: "",
   typeIds: [],
-  farmSize: "",
-  farmSitioId: "",
-  farmLocationLegacy: "",
-  ownershipType: "",
-  pcicInsured: "",
+  farms: [],
   associationId: "",
   orgLegacy: "",
   status: "",
 };
+
+// One farm block (Farm 1, Farm 2…). barangayId "" = the farmer's home
+// barangay (a new farm follows it until another barangay is chosen).
+// sitioId: that barangay's sitio/purok; locationLegacy: an older farm
+// location that isn't on the list. parcelId: the saved farm (none = new).
+let farmKeySeq = 0;
+function newFarm(fields = {}) {
+  farmKeySeq += 1;
+  return { key: farmKeySeq, parcelId: null, barangayId: "", sitioId: "", locationLegacy: "", size: "", ownershipType: "", pcicInsured: "", latitude: "", longitude: "", pointSource: null, pointSetAt: null, ...fields };
+}
+const emptyForm = () => ({ ...EMPTY_FORM, farms: [newFarm()] });
+// The barangay a farm is in: its own, else the farmer's home barangay.
+const farmBarangay = (farm, form) => farm.barangayId || form.barangayId;
 
 // The list entry a saved value stands for: its id, or (records saved before
 // the lists) the entry with the same name ignoring case and spaces.
@@ -113,7 +122,6 @@ const ofBarangay = (entries, barangayId) => entries.filter((e) => barangayId && 
 function farmerToForm(f, lists) {
   const brgy = resolveEntry(lists.barangays, f.barangayId, f.barangay);
   const sitio = resolveEntry(ofBarangay(lists.sitios, brgy.id), f.sitioId, f.sitioPurok);
-  const farm = resolveEntry(ofBarangay(lists.sitios, brgy.id), f.farmSitioId, f.farmLocation);
   const assoc = resolveEntry(ofBarangay(lists.associations, brgy.id), f.associationId, f.orgAffiliation);
   return {
     rsbsaNo: f.rsbsaNo ?? "",
@@ -128,11 +136,23 @@ function farmerToForm(f, lists) {
     barangayId: brgy.id,
     barangayLegacy: brgy.legacy,
     typeIds: (f.types ?? []).map((t) => String(t.id)),
-    farmSize: f.farmSize ?? "",
-    farmSitioId: farm.id,
-    farmLocationLegacy: farm.legacy,
-    ownershipType: f.ownershipType || "",
-    pcicInsured: f.pcicInsured || "",
+    farms: (f.farms?.length ? f.farms : [{}]).map((fm) => {
+      const fb = fm.barangayId != null ? String(fm.barangayId) : brgy.id;
+      const site = resolveEntry(ofBarangay(lists.sitios, fb), fm.sitioId, fm.location);
+      return newFarm({
+        parcelId: fm.id ?? null,
+        barangayId: fb,
+        sitioId: site.id,
+        locationLegacy: site.legacy,
+        size: fm.size ?? "",
+        ownershipType: fm.ownershipType || "",
+        pcicInsured: fm.pcicInsured || "",
+        latitude: fm.latitude ?? "",
+        longitude: fm.longitude ?? "",
+        pointSource: fm.pointSource ?? null,
+        pointSetAt: fm.pointSetAt ?? null,
+      });
+    }),
     associationId: assoc.id,
     orgLegacy: assoc.legacy,
     status: f.status || "",
@@ -287,17 +307,26 @@ function validateFarmerForm(form, { editing = false } = {}) {
 
   if (!isValidContact(form.contactNo)) errors.contactNo = CONTACT_ERROR;
 
-  const size = Number(form.farmSize);
-  if (!(size > 0)) {
-    errors.farmSize = "Farm size must be a positive number.";
-  } else if (size > MAX_FARM_HECTARES) {
-    errors.farmSize = `Enter a realistic farm size (up to ${MAX_FARM_HECTARES.toLocaleString()} ha).`;
-  }
+  // Every farm block is checked like Farm 1 always was.
+  (form.farms ?? []).forEach((fm, i) => {
+    const size = Number(fm.size);
+    if (!(size > 0)) errors[`farm${i}.size`] = "Farm size must be a positive number.";
+    else if (size > MAX_FARM_HECTARES) errors[`farm${i}.size`] = `Enter a realistic farm size (up to ${MAX_FARM_HECTARES.toLocaleString()} ha).`;
+    if (!farmBarangay(fm, form)) errors[`farm${i}.barangayId`] = "Choose the farm's barangay.";
+    if (!fm.ownershipType) errors[`farm${i}.ownershipType`] = "Choose the ownership / tenurial status.";
+    if (!fm.pcicInsured) errors[`farm${i}.pcicInsured`] = "Choose whether the farm is PCIC insured.";
+    const lat = String(fm.latitude ?? "").trim();
+    const lng = String(fm.longitude ?? "").trim();
+    if (lat || lng) {
+      const la = Number(lat);
+      const lo = Number(lng);
+      if (!lat || !lng || !Number.isFinite(la) || !Number.isFinite(lo)) errors[`farm${i}.point`] = "Enter both the latitude and longitude as numbers, or leave both blank.";
+      else if (!(la >= 4 && la <= 22 && lo >= 116 && lo <= 127)) errors[`farm${i}.point`] = "Enter a location in the Philippines (latitude 4 to 22, longitude 116 to 127).";
+    }
+  });
   if (!form.sitioId) errors.sitioId = "Choose the sitio/purok from the list.";
   if (!form.barangayId) errors.barangayId = "Choose the barangay.";
   if (!form.typeIds?.length) errors.typeIds = "Choose at least one type of farmer.";
-  if (!form.ownershipType) errors.ownershipType = "Choose the ownership / tenurial status.";
-  if (!form.pcicInsured) errors.pcicInsured = "Choose whether the farm is PCIC insured.";
   if (editing && !form.status) errors.status = "Choose a status.";
 
   return errors;
@@ -704,18 +733,25 @@ function AccountCredentialsDialog({ farmerName, rsbsaNo, loginId, password, rese
 }
 
 function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitios = false, onManageSitios, onClose, onSaved, onViewExisting }) {
-  const [form, setForm] = useState(() => (mode === "edit" ? farmerToForm(farmer, lists) : EMPTY_FORM));
+  const [form, setForm] = useState(() => (mode === "edit" ? farmerToForm(farmer, lists) : emptyForm()));
+  // "Remove farm" asks first (the farm index).
+  const [pendingFarmRemove, setPendingFarmRemove] = useState(null);
   // Lists that arrive after the form opened: match the saved values now.
   useEffect(() => {
     setForm((f) => {
       const next = { ...f };
-      for (const [idKey, legacyKey, kind] of [["barangayId", "barangayLegacy", "barangays"], ["sitioId", "sitioLegacy", "sitios"], ["farmSitioId", "farmLocationLegacy", "sitios"], ["associationId", "orgLegacy", "associations"]]) {
+      for (const [idKey, legacyKey, kind] of [["barangayId", "barangayLegacy", "barangays"], ["sitioId", "sitioLegacy", "sitios"], ["associationId", "orgLegacy", "associations"]]) {
         if (!next[idKey] && next[legacyKey]) {
           const pool = kind === "sitios" || kind === "associations" ? ofBarangay(lists[kind], next.barangayId) : lists[kind];
           const match = entryForText(pool, next[legacyKey]);
           if (match) Object.assign(next, { [idKey]: String(match.id), [legacyKey]: "" });
         }
       }
+      next.farms = (next.farms ?? []).map((fm) => {
+        if (fm.sitioId || !fm.locationLegacy) return fm;
+        const match = entryForText(ofBarangay(lists.sitios, farmBarangay(fm, next)), fm.locationLegacy);
+        return match ? { ...fm, sitioId: String(match.id), locationLegacy: "" } : fm;
+      });
       return next;
     });
   }, [lists]);
@@ -730,7 +766,9 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
   function pickBarangay(value) {
     setForm((f) => {
       const keep = (id, entries) => (id && ofBarangay(entries, value).some((e) => String(e.id) === id) ? id : "");
-      return { ...f, barangayId: value, barangayLegacy: "", sitioId: keep(f.sitioId, lists.sitios), farmSitioId: keep(f.farmSitioId, lists.sitios), associationId: keep(f.associationId, lists.associations) };
+      // Farms that follow the home barangay keep their sitio/purok only if it's in the new one.
+      const farms = f.farms.map((fm) => (fm.barangayId ? fm : { ...fm, sitioId: keep(fm.sitioId, lists.sitios) }));
+      return { ...f, barangayId: value, barangayLegacy: "", sitioId: keep(f.sitioId, lists.sitios), farms, associationId: keep(f.associationId, lists.associations) };
     });
     setErrors((e) => (e.barangayId ? { ...e, barangayId: undefined } : e));
   }
@@ -753,11 +791,38 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
   // and login-ID checks run before the save itself).
   const savingRef = useRef(false);
 
-  useEscapeToClose(true, onClose);
+  useEscapeToClose(pendingFarmRemove === null, onClose);
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
     setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
+  }
+
+  // One farm block's fields. Another barangay: its sitio/purok is chosen
+  // again from that barangay's list.
+  function updateFarm(index, fields) {
+    setForm((f) => ({
+      ...f,
+      farms: f.farms.map((fm, i) => {
+        if (i !== index) return fm;
+        const next = { ...fm, ...fields };
+        if ("barangayId" in fields && farmBarangay(next, f) !== farmBarangay(fm, f)) Object.assign(next, { sitioId: "", locationLegacy: "" });
+        return next;
+      }),
+    }));
+    setErrors((e) => {
+      const keys = Object.keys(fields).map((k) => `farm${index}.${k === "latitude" || k === "longitude" ? "point" : k}`);
+      return keys.some((k) => e[k]) ? Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))) : e;
+    });
+  }
+  function addFarm() {
+    setForm((f) => ({ ...f, farms: [...f.farms, newFarm()] }));
+  }
+  function removeFarm(index) {
+    setPendingFarmRemove(null);
+    setForm((f) => ({ ...f, farms: f.farms.filter((_, i) => i !== index) }));
+    // Errors are kept by position: check again on the next Save.
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith("farm"))));
   }
 
   // The land check: High / Medium matches not decided yet (null when the
@@ -926,6 +991,7 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
             <LandDuplicatePanel
               ref={landRef}
               matches={landMatches}
+              farmCount={form.farms.length}
               saving={saving}
               onCancel={() => setLandMatches(null)}
               onSaveAnyway={saveAnyway}
@@ -1018,37 +1084,28 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
               <Field label="Type of farmer" col={12} required error={errors.typeIds}>
                 <TypeChecklist id="farmer-types" options={lists.farmerTypes} value={form.typeIds} onChange={(v) => update("typeIds", v)} invalid={!!errors.typeIds} />
               </Field>
-              <Field label="Farm Size (ha)" col={6} required error={errors.farmSize}>
-                <input type="number" step="0.01" min="0" className={`form-control${errors.farmSize ? " is-invalid" : ""}`} value={form.farmSize} onChange={(e) => update("farmSize", e.target.value)} aria-label="Farm size (ha)" />
-              </Field>
-              <Field label="Farm Location (Sitio / Purok)" col={6} htmlFor="farmer-farm-location" hint="Only if the farm is in a different sitio/purok.">
-                <ListPicker
-                  id="farmer-farm-location"
-                  kind="sitios"
-                  entries={sitioEntries}
-                  value={form.farmSitioId}
-                  legacyText={form.farmLocationLegacy}
-                  onChange={pickFrom("farmSitioId", "farmLocationLegacy")}
-                  optional
-                  disabled={!form.barangayId}
-                  placeholder={needBarangay}
-                  barangayId={form.barangayId}
-                  ariaLabel="Farm location (sitio/purok)"
+              {form.farms.map((fm, i) => (
+                <FarmBlock
+                  key={fm.key}
+                  farm={fm}
+                  index={i}
+                  form={form}
+                  lists={lists}
+                  errors={errors}
+                  onChange={(fields) => updateFarm(i, fields)}
+                  onRemove={i > 0 ? () => setPendingFarmRemove(i) : null}
                 />
-              </Field>
-              <Field label="Ownership / Tenurial Status" col={6} required error={errors.ownershipType}>
-                <select className={`form-select${errors.ownershipType ? " is-invalid" : ""}`} value={form.ownershipType} onChange={(e) => update("ownershipType", e.target.value)} aria-label="Ownership / tenurial status">
-                  <option value="" disabled>Select ownership</option>
-                  {/* A saved value from before these choices stays selectable. */}
-                  {[...OWNERSHIP_OPTIONS, ...(form.ownershipType && !OWNERSHIP_OPTIONS.includes(form.ownershipType) ? [form.ownershipType] : [])].map((o) => <option key={o}>{o}</option>)}
-                </select>
-              </Field>
-              <Field label="PCIC Insured" col={6} required error={errors.pcicInsured}>
-                <select className={`form-select${errors.pcicInsured ? " is-invalid" : ""}`} value={form.pcicInsured} onChange={(e) => update("pcicInsured", e.target.value)} aria-label="PCIC insured">
-                  <option value="" disabled>Select PCIC insurance</option>
-                  {PCIC_OPTIONS.map((o) => <option key={o}>{o}</option>)}
-                </select>
-              </Field>
+              ))}
+              <div className="col-12">
+                <button type="button" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" onClick={addFarm}>
+                  <Plus size={14} /> Add another farm
+                </button>
+                {form.farms.length > 1 && (
+                  <span className="agri-muted ms-2" style={{ fontSize: "0.78rem" }}>
+                    Total: {form.farms.reduce((t, fm) => t + (Number(fm.size) || 0), 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ha in {form.farms.length} farms
+                  </span>
+                )}
+              </div>
             </Section>
 
             <Section title={mode === "edit" ? "Affiliation & Status" : "Affiliation"} last>
@@ -1089,6 +1146,89 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
         <div className="agri-modal-footer">
           <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="submit" form="farmer-form" className="btn btn-agri-primary" disabled={saving}>{saving ? "Saving…" : "Save Farmer"}</button>
+        </div>
+        {pendingFarmRemove !== null && (
+          <ConfirmDialog
+            title={`Delete Farm ${pendingFarmRemove + 1}?`}
+            message={form.farms[pendingFarmRemove]?.parcelId ? "This can't be undone once you save the farmer: the farm is removed from their record." : "This can't be undone."}
+            confirmLabel="Yes, delete"
+            onConfirm={() => removeFarm(pendingFarmRemove)}
+            onCancel={() => setPendingFarmRemove(null)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// One farm: its own barangay (any of the 25; default the home barangay),
+// that barangay's sitio/purok, size, ownership, PCIC and GPS point.
+function FarmBlock({ farm, index, form, lists, errors, onChange, onRemove }) {
+  const brgy = farmBarangay(farm, form);
+  const sitios = useMemo(() => ofBarangay(lists.sitios, brgy), [lists.sitios, brgy]);
+  const options = lists.barangays.filter((b) => b.isActive || String(b.id) === String(brgy));
+  const err = (k) => errors[`farm${index}.${k}`];
+  const id = (k) => `farm-${index}-${k}`;
+  return (
+    <div className="col-12">
+      <div className="agri-farm-block" role="group" aria-label={`Farm ${index + 1}`}>
+        <div className="agri-farm-block-head">
+          <span className="agri-farm-block-title">Farm {index + 1}</span>
+          {onRemove && (
+            <button type="button" className="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" onClick={onRemove} aria-label={`Remove farm ${index + 1}`}>
+              <Trash2 size={13} /> Remove farm
+            </button>
+          )}
+        </div>
+        <div className="row g-3">
+          <Field label="Barangay" col={6} required error={err("barangayId")} htmlFor={id("barangay")} hint={!farm.barangayId && form.barangayId ? "The farmer's home barangay" : undefined}>
+            <select id={id("barangay")} className={`form-select${err("barangayId") ? " is-invalid" : ""}`} value={brgy || ""} onChange={(e) => onChange({ barangayId: e.target.value })}>
+              <option value="" disabled>Select barangay</option>
+              {options.map((b) => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Sitio / Purok" col={6} htmlFor={id("sitio")} hint={index === 0 ? "Only if the farm is in a different sitio/purok." : "Optional."}>
+            <ListPicker
+              id={id("sitio")}
+              kind="sitios"
+              entries={sitios}
+              value={farm.sitioId}
+              legacyText={farm.locationLegacy}
+              onChange={(value) => onChange({ sitioId: value, locationLegacy: "" })}
+              optional
+              disabled={!brgy}
+              placeholder={brgy ? undefined : "Choose the barangay first"}
+              barangayId={brgy}
+              ariaLabel={`Farm ${index + 1} sitio/purok`}
+            />
+          </Field>
+          <Field label="Farm Size (ha)" col={6} required error={err("size")} htmlFor={id("size")}>
+            <input id={id("size")} type="number" step="0.01" min="0" className={`form-control${err("size") ? " is-invalid" : ""}`} value={farm.size} onChange={(e) => onChange({ size: e.target.value })} aria-label={`Farm ${index + 1} size (ha)`} />
+          </Field>
+          <Field label="Ownership / Tenurial Status" col={6} required error={err("ownershipType")} htmlFor={id("ownership")}>
+            <select id={id("ownership")} className={`form-select${err("ownershipType") ? " is-invalid" : ""}`} value={farm.ownershipType} onChange={(e) => onChange({ ownershipType: e.target.value })} aria-label={`Farm ${index + 1} ownership / tenurial status`}>
+              <option value="" disabled>Select ownership</option>
+              {/* A saved value from before these choices stays selectable. */}
+              {[...OWNERSHIP_OPTIONS, ...(farm.ownershipType && !OWNERSHIP_OPTIONS.includes(farm.ownershipType) ? [farm.ownershipType] : [])].map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </Field>
+          <Field label="PCIC Insured" col={6} required error={err("pcicInsured")} htmlFor={id("pcic")}>
+            <select id={id("pcic")} className={`form-select${err("pcicInsured") ? " is-invalid" : ""}`} value={farm.pcicInsured} onChange={(e) => onChange({ pcicInsured: e.target.value })} aria-label={`Farm ${index + 1} PCIC insured`}>
+              <option value="" disabled>Select PCIC insurance</option>
+              {PCIC_OPTIONS.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </Field>
+          <Field
+            label="GPS location (optional)"
+            col={6}
+            error={err("point")}
+            hint={farm.pointSource === "proof_of_planting" ? "From proof of planting. You can also set it on the map in the farmer's profile." : "Latitude, longitude — or set it on the map in the farmer's profile."}
+          >
+            <div className="agri-farm-point">
+              <input className={`form-control${err("point") ? " is-invalid" : ""}`} inputMode="decimal" placeholder="Latitude" value={farm.latitude} onChange={(e) => onChange({ latitude: e.target.value })} aria-label={`Farm ${index + 1} latitude`} />
+              <input className={`form-control${err("point") ? " is-invalid" : ""}`} inputMode="decimal" placeholder="Longitude" value={farm.longitude} onChange={(e) => onChange({ longitude: e.target.value })} aria-label={`Farm ${index + 1} longitude`} />
+            </div>
+          </Field>
         </div>
       </div>
     </div>

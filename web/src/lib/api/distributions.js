@@ -80,7 +80,8 @@ const BENEFICIARY_SELECT = `
   rate_kg_per_ha,
   commodities ( unit ),
   farmers ( rsbsa_no, first_name, surname, status, deleted_at, addresses ( barangay, street ),
-    farm_parcels ( parcel_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ) )
+    farm_parcels ( parcel_id, barangay_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ) ),
+  distribution_events ( barangay_id )
 `;
 
 // A deleted farmer's past distribution record is kept (never hidden here —
@@ -91,7 +92,8 @@ const BENEFICIARY_SELECT = `
 // claims saved before that existed fall back to the farmer's current size.
 function mapBeneficiary(row) {
   const address = row.farmers?.addresses?.[0];
-  const current = farmSummary(row.farmers?.farm_parcels);
+  // The farms in the distribution's barangay (every farm when none there).
+  const current = farmSummary(row.farmers?.farm_parcels, row.distribution_events?.barangay_id);
   return {
     claimId: row.claim_id,
     farmerId: row.farmer_id,

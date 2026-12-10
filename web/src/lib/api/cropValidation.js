@@ -4,6 +4,7 @@ const SELECT = `
   validation_id, farmer_id, photo_url, latitude, longitude, gps_accuracy_meters,
   captured_at, status, remarks, reviewed_by, reviewed_at, created_at, duplicate_location,
   crop:crops ( crop_type, area_planted ),
+  parcel:farm_parcels!crop_validations_parcel_id_fkey ( parcel_no, farm_size_hectares, farm_location, barangays ( name ) ),
   location_matches:crop_validation_location_matches!crop_validation_location_matches_validation_id_fkey (
     distance_m, source, other_validation_id, other_farmer_id, other_latitude, other_longitude,
     other:farmers!crop_validation_location_matches_other_farmer_id_fkey ( first_name, surname, rsbsa_no )
@@ -11,7 +12,7 @@ const SELECT = `
   farmers!crop_validations_farmer_id_fkey (
     farmer_id, rsbsa_no, surname, first_name, sex, birth_date, contact_no, status, deleted_at,
     addresses ( street, barangay, barangay_id, municipality, province ),
-    farm_parcels ( farm_location, farm_size_hectares, ownership_type, crops ( crop_type ) ),
+    farm_parcels ( parcel_id, parcel_no, farm_location, farm_size_hectares, ownership_type, crops ( crop_type ) ),
     profiles!profile_id ( avatar_url )
   ),
   reviewer:profiles!reviewed_by ( full_name )
@@ -24,7 +25,8 @@ const STATUS_LABELS = { pending: "Pending", approved: "Approved", rejected: "Rej
 function mapSubmission(row) {
   const farmer = row.farmers;
   const address = farmer?.addresses?.[0];
-  const parcel = farmer?.farm_parcels?.[0];
+  const parcels = [...(farmer?.farm_parcels ?? [])].sort((a, b) => (a.parcel_no ?? 999) - (b.parcel_no ?? 999));
+  const parcel = parcels[0];
   return {
     id: row.validation_id,
     farmerId: row.farmer_id,
@@ -40,6 +42,12 @@ function mapSubmission(row) {
     crop: row.crop?.crop_type ?? parcel?.crops?.[0]?.crop_type ?? "",
     areaPlanted: row.crop?.area_planted != null ? Number(row.crop.area_planted) : null,
     remarks: row.remarks ?? "",
+    // The farm this proof of planting is for (the farmer picks it in the
+    // app when they have more than one).
+    farm: row.parcel
+      ? { no: row.parcel.parcel_no ?? 1, size: Number(row.parcel.farm_size_hectares) || 0, location: row.parcel.farm_location ?? "", barangay: row.parcel.barangays?.name ?? "" }
+      : null,
+    farmCount: parcels.length,
     reviewedBy: row.reviewer?.full_name ?? null,
     reviewedAt: row.reviewed_at,
     // Within the set distance of another farmer's farm or proof of
@@ -72,7 +80,8 @@ function mapSubmission(row) {
           barangay: address?.barangay ?? "",
           barangayId: address?.barangay_id ?? null,
           commodity: parcel?.crops?.[0]?.crop_type ?? "",
-          farmSize: parcel?.farm_size_hectares != null ? Number(parcel.farm_size_hectares) : null,
+          // Every farm added up.
+          farmSize: parcels.length ? Math.round(parcels.reduce((t, p) => t + (Number(p.farm_size_hectares) || 0), 0) * 100) / 100 : null,
           farmLocation: parcel?.farm_location ?? "",
           status: farmer.status === "active" ? "Active" : "Inactive",
           avatarUrl: farmer.profiles?.avatar_url ?? null,

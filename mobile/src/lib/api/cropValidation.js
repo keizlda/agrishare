@@ -6,11 +6,12 @@ import { dbStatusToLabel } from "../status";
 
 // crop: the farm crop this submission is linked to, when it has one (shown as
 // crop type · area on the Validation screen).
-const LIST_SELECT = "validation_id, photo_url, latitude, longitude, captured_at, status, remarks, reviewed_at, created_at, crop:crops ( crop_type, area_planted )";
+const LIST_SELECT = "validation_id, parcel_id, photo_url, latitude, longitude, captured_at, status, remarks, reviewed_at, created_at, crop:crops ( crop_type, area_planted )";
 
 function mapValidation(row) {
   return {
     id: row.validation_id,
+    parcelId: row.parcel_id ?? null,
     photoPath: row.photo_url,
     latitude: row.latitude != null ? Number(row.latitude) : null,
     longitude: row.longitude != null ? Number(row.longitude) : null,
@@ -71,11 +72,13 @@ export async function uploadCropPhoto(farmerId, uri) {
   return path;
 }
 
-export async function submitCropValidation({ farmerId, photoPath, latitude, longitude, gpsAccuracyMeters, remarks }) {
+// parcelId: the farm it's for (the database uses Farm 1 when not given).
+export async function submitCropValidation({ farmerId, parcelId = null, photoPath, latitude, longitude, gpsAccuracyMeters, remarks }) {
   const { data, error } = await supabase
     .from("crop_validations")
     .insert({
       farmer_id: farmerId,
+      ...(parcelId ? { parcel_id: parcelId } : {}),
       photo_url: photoPath,
       latitude,
       longitude,

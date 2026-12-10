@@ -177,7 +177,7 @@ export default function ValidationScreen({ navigation, route }) {
     if (item.kind === "harvest") navigation.navigate("HarvestReport", { report: item.raw });
     else {
       const d = plantingDetails(item.raw, farmer);
-      navigation.navigate("CropValidation", { resubmit: { cropType: item.raw.cropType ?? d.crop, areaHa: d.areaHa, plantingIso: null, remarks: item.reviewRemarks } });
+      navigation.navigate("CropValidation", { resubmit: { parcelId: item.raw.parcelId ?? null, cropType: item.raw.cropType ?? d.crop, areaHa: d.areaHa, plantingIso: null, remarks: item.reviewRemarks } });
     }
   };
 

@@ -80,6 +80,8 @@ function fromPlanting(s) {
     barangay: f?.barangay ?? "",
     barangayId: f?.barangayId ?? null,
     farmSize: f?.farmSize ?? null,
+    // With more than one farm: the one this proof of planting is for.
+    farmLabel: s.farm && s.farmCount > 1 ? `Farm ${s.farm.no}${s.farm.barangay ? ` (Barangay ${s.farm.barangay}` : " ("}${s.farm.size ? `, ${s.farm.size} ha` : ""})` : "",
     summary: [d.crop || "Crop not given", d.areaPlanted != null ? `${fmt(d.areaPlanted)} ha` : null].filter(Boolean).join(" · "),
     status: s.status,
     group: GROUP[s.status] ?? "pending",

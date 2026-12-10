@@ -6,14 +6,16 @@ export const LEVEL_LABEL = { high: "High — likely the same land", medium: "Med
 // "Possible duplicate farm" in Add/Edit Farmer: the farmers whose land this
 // looks like (with the reasons and a link to each profile). The MAO Admin
 // cancels to change the details, or saves anyway (kept in the Activity Log).
-const LandDuplicatePanel = forwardRef(function LandDuplicatePanel({ matches, saving, onCancel, onSaveAnyway }, ref) {
+const LandDuplicatePanel = forwardRef(function LandDuplicatePanel({ matches, saving, onCancel, onSaveAnyway, farmCount = 1 }, ref) {
   const first = matches[0];
+  // With more than one farm: which of the form's farms matched.
+  const which = (m) => (farmCount > 1 ? `Farm ${m.farmNo} ` : "this ");
   return (
     <div className="agri-land-dup" role="alert" ref={ref}>
       <div className="agri-land-dup-head">
         <MapPinned size={16} />
         <div>
-          <strong>Possible duplicate farm:</strong> this looks like the land of {first.name} ({first.reasons.join(", ")}).
+          <strong>Possible duplicate farm:</strong> {which(first)}looks like the land of {first.name} ({first.reasons.join(", ")}).
         </div>
       </div>
       <ul className="agri-land-dup-list">
@@ -23,6 +25,7 @@ const LandDuplicatePanel = forwardRef(function LandDuplicatePanel({ matches, sav
               <span className={`agri-pill ${m.level === "high" ? "red" : "orange"}`}>{LEVEL_LABEL[m.level]}</span>
               <strong>{m.name}</strong>
               <span className="agri-muted">RSBSA {m.rsbsaNo}</span>
+              {farmCount > 1 && <span className="agri-pill gray">matches Farm {m.farmNo}</span>}
               <a className="agri-land-dup-link" href={`/farmers?farmer=${m.farmerId}`} target="_blank" rel="noreferrer">
                 View profile <ExternalLink size={12} />
               </a>

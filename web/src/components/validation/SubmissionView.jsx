@@ -211,6 +211,7 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
           </div>
           <div className="agri-muted agri-vi-meta">
             RSBSA {item.rsbsaNo || "—"} · Barangay {item.barangay || "—"} · Farm size {formatHectares(item.farmSize)}
+            {item.farmLabel && <> · For {item.farmLabel}</>}
           </div>
           <div className="agri-muted agri-vi-meta">Submitted {formatDate(item.date)} by {item.submittedBy} ({item.submittedRole})</div>
         </div>

@@ -17,7 +17,7 @@ const SELECT = `
   household_head, household_members, org_affiliation, association_id, status, created_at,
   profiles!profile_id ( avatar_url, role ),
   addresses ( street, sitio_id, barangay, barangay_id, municipality, province ),
-  farm_parcels ( farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, farm_latitude, farm_longitude, farm_location_source, farm_location_set_at, crops ( crop_type, crop_type_id ) ),
+  farm_parcels ( parcel_id, parcel_no, barangay_id, barangays ( name ), farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, farm_latitude, farm_longitude, farm_location_source, farm_location_set_at, crops ( crop_type, crop_type_id ) ),
   farmer_types ( id, name, sort_order )
 `;
 
@@ -79,9 +79,31 @@ function pcicDbValue(label) {
   return null;
 }
 
+// A farmer's farms, Farm 1 first: each with its own barangay, sitio/purok,
+// size, ownership, PCIC and GPS point ("proof_of_planting" | "admin").
+const byFarmNo = (parcels) => [...(parcels ?? [])].sort((a, b) => (a.parcel_no ?? 999) - (b.parcel_no ?? 999) || (a.parcel_id ?? 0) - (b.parcel_id ?? 0));
+export function mapFarms(parcels) {
+  return byFarmNo(parcels).map((p, i) => ({
+    id: p.parcel_id,
+    no: i + 1,
+    barangayId: p.barangay_id ?? null,
+    barangayName: p.barangays?.name ?? "",
+    sitioId: p.sitio_id ?? null,
+    location: p.farm_location ?? "",
+    size: p.farm_size_hectares != null ? Number(p.farm_size_hectares) : 0,
+    ownershipType: p.ownership_type ?? "",
+    pcicInsured: pcicLabel(p.is_pcic_insured),
+    latitude: p.farm_latitude != null ? Number(p.farm_latitude) : null,
+    longitude: p.farm_longitude != null ? Number(p.farm_longitude) : null,
+    pointSource: p.farm_location_source ?? null,
+    pointSetAt: p.farm_location_set_at ?? null,
+  }));
+}
+const totalSize = (parcels) => Math.round((parcels ?? []).reduce((sum, p) => sum + (Number(p.farm_size_hectares) || 0), 0) * 100) / 100;
+
 function mapFarmer(row) {
   const address = row.addresses?.[0];
-  const parcel = row.farm_parcels?.[0];
+  const parcel = byFarmNo(row.farm_parcels)[0];
   return {
     id: row.farmer_id,
     profileId: row.profile_id,
@@ -114,7 +136,9 @@ function mapFarmer(row) {
     // and the seed program (kept in the database, no longer shown).
     types: typesOf(row),
     commodity: parcel?.crops?.[0]?.crop_type ?? "",
-    farmSize: parcel?.farm_size_hectares != null ? Number(parcel.farm_size_hectares) : 0,
+    // Farm Size in the list: every farm added up.
+    farmSize: totalSize(row.farm_parcels),
+    farms: mapFarms(row.farm_parcels),
     farmLocation: parcel?.farm_location ?? "",
     farmSitioId: parcel?.sitio_id ?? null,
     // The farm's GPS point: from the first approved proof of planting, or
@@ -199,14 +223,21 @@ function toSavePayload(form) {
     status: form.status ? labelToDbStatus(form.status) : null,
     sitio_id: idOrNull(form.sitioId),
     barangay_id: idOrNull(form.barangayId),
-    farm_sitio_id: idOrNull(form.farmSitioId),
-    farm_location: form.farmSitioId ? null : form.farmLocationLegacy || null,
-    farm_size_hectares: Number(form.farmSize) || 0,
-    ownership_type: form.ownershipType || null,
-    is_pcic_insured: pcicDbValue(form.pcicInsured),
+    // Farm 1 first. A farm with no barangay of its own is in the home one.
+    farms: (form.farms ?? []).map((fm) => ({
+      parcel_id: fm.parcelId || null,
+      barangay_id: idOrNull(fm.barangayId || form.barangayId),
+      sitio_id: idOrNull(fm.sitioId),
+      farm_location: fm.sitioId ? null : fm.locationLegacy || null,
+      farm_size_hectares: Number(fm.size) || 0,
+      ownership_type: fm.ownershipType || null,
+      is_pcic_insured: pcicDbValue(fm.pcicInsured),
+      // The point typed in the form (blank = none); unchanged keeps where
+      // it came from (proof of planting or the MAO Admin).
+      farm_latitude: String(fm.latitude ?? "").trim(),
+      farm_longitude: String(fm.longitude ?? "").trim(),
+    })),
     farmer_type_ids: (form.typeIds ?? []).map(Number),
-    // (No farm point here: it comes from the first approved proof of
-    // planting; leaving it out keeps the saved one.)
     // "Save anyway" on the possible duplicate farm warning (kept and logged).
     ...(form.landDuplicateConfirmed ? { land_duplicate_confirmed: true } : {}),
   };
@@ -215,6 +246,7 @@ function toSavePayload(form) {
 // ---- Possible duplicate farm land (MAO Admin) ----
 const mapLandMatch = (m) => ({
   farmerId: Number(m.farmer_id),
+  farmNo: m.farm_no ?? 1, // which of the form's farms matched
   name: m.full_name,
   rsbsaNo: m.rsbsa_no,
   farmSize: m.farm_size != null ? Number(m.farm_size) : null,
@@ -340,21 +372,24 @@ export async function setFarmerStatus(farmerId, statusLabel) {
 // Matches on name or RSBSA number; deliberately not the full listFarmers()
 // select — this only needs to render a compact suggestion row.
 const SEARCH_SELECT =
-  "farmer_id, rsbsa_no, first_name, surname, status, addresses ( barangay, barangay_id, street ), farm_parcels ( parcel_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ), farmer_types ( id, name, sort_order )";
+  "farmer_id, rsbsa_no, first_name, surname, status, addresses ( barangay, barangay_id, street ), farm_parcels ( parcel_id, barangay_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ), farmer_types ( id, name, sort_order )";
 // The same, for a search kept to one barangay (the address must match).
 const SEARCH_SELECT_IN_BARANGAY = SEARCH_SELECT.replace("addresses (", "addresses!inner (");
 
-// A farmer's total farm size (every parcel) and main crop (first parcel's
-// first crop) — what the Distribution form and the FA President's "Add
-// Farmer Request" fill in when a farmer is picked.
-export function farmSummary(parcels) {
+// A farmer's farm size and main crop (first parcel's first crop) — what the
+// Distribution form and the FA President's "Add Farmer Request" fill in when
+// a farmer is picked. With barangayId (a distribution's barangay): the
+// farms in that barangay, or every farm when they have none there (the same
+// rule as the database's farmer_farm_size_in).
+export function farmSummary(parcels, barangayId = null) {
   const list = [...(parcels ?? [])].sort((a, b) => (a.parcel_id ?? 0) - (b.parcel_id ?? 0));
-  const farmSize = Math.round(list.reduce((sum, p) => sum + (Number(p.farm_size_hectares) || 0), 0) * 100) / 100;
+  const there = barangayId ? list.filter((p) => String(p.barangay_id) === String(barangayId)) : [];
+  const farmSize = totalSize(there.length ? there : list);
   const cropType = list.flatMap((p) => p.crops ?? []).map((c) => c.crop_type).find(Boolean) ?? "";
   return { farmSize, cropType };
 }
 
-function mapFarmerBrief(row) {
+function mapFarmerBrief(row, barangayId = null) {
   const address = row.addresses?.[0];
   return {
     id: row.farmer_id,
@@ -367,7 +402,7 @@ function mapFarmerBrief(row) {
     status: dbStatusToLabel(row.status),
     avatarUrl: row.profiles?.avatar_url ?? null,
     types: typesOf(row),
-    ...farmSummary(row.farm_parcels),
+    ...farmSummary(row.farm_parcels, barangayId),
   };
 }
 
@@ -405,8 +440,8 @@ export async function searchFarmers(query, limit = 8, { barangayId = null } = {}
   if (/^\d{6}$/.test(q)) {
     const { data: exact } = await base().like("rsbsa_no", `%-${q}`).limit(1);
     const first = exact?.[0];
-    if (first) return [first, ...data.filter((r) => r.farmer_id !== first.farmer_id)].slice(0, limit).map(mapFarmerBrief);
+    if (first) return [first, ...data.filter((r) => r.farmer_id !== first.farmer_id)].slice(0, limit).map((r) => mapFarmerBrief(r, barangayId));
   }
-  return data.map(mapFarmerBrief);
+  return data.map((r) => mapFarmerBrief(r, barangayId));
 }
 

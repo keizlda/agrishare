@@ -5301,3 +5301,44 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
     max-width: 100%;
   }
 }
+
+/* ---------- Farmer form: one block per farm (Farm 1, Farm 2…) ---------- */
+.agri-farm-block {
+  padding: 12px 14px 14px;
+  border: 1px solid var(--agri-divider);
+  border-radius: 12px;
+  background: var(--agri-card);
+}
+.agri-farm-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.agri-farm-block-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--agri-primary-dark);
+}
+.agri-farm-point {
+  display: flex;
+  gap: 8px;
+}
+.agri-farm-point > .form-control {
+  min-width: 0;
+}
+/* Farmer profile: one card per farm. */
+.agri-farm-card {
+  padding: 10px 12px;
+  border: 1px solid var(--agri-divider);
+  border-radius: 10px;
+}
+.agri-farm-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.86rem;
+}

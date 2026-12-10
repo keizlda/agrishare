@@ -138,24 +138,11 @@ export default function FarmerProfileDrawer({ farmer, showAccount, onClose }) {
               <div className="agri-kv-label">Type of Farmer</div>
               <div className="agri-kv-value"><TypeChips types={f.types} empty={DASH} /></div>
             </div>
-            {/* An empty Farm Size is saved as 0. */}
-            <Info label="Farm Size (ha)" value={f.farmSize ? f.farmSize : null} />
-            <Info label="Farm Location" value={f.farmLocation} />
-            {f.farmLatitude != null && f.farmLongitude != null && (
-              <Info
-                label="Farm GPS Point"
-                wide
-                value={
-                  <>
-                    {f.farmPointSource === "proof_of_planting" ? "From proof of planting" : "Set by the MAO Admin"}
-                    {f.farmPointSetAt ? ` (${formatDate(f.farmPointSetAt)})` : ""} ·{" "}
-                    <a href={`https://www.google.com/maps?q=${f.farmLatitude},${f.farmLongitude}`} target="_blank" rel="noreferrer">See on map</a>
-                  </>
-                }
-              />
-            )}
-            <Info label="Ownership / Tenurial Status" value={f.ownershipType} />
-            <Info label="PCIC Insured" value={f.pcicInsured} />
+            {/* An empty Farm Size is saved as 0. With more than one farm: the total. */}
+            <Info label={(f.farms?.length ?? 0) > 1 ? `Total Farm Size (${f.farms.length} farms)` : "Farm Size (ha)"} value={f.farmSize ? `${f.farmSize} ha` : null} />
+            {(f.farms ?? []).map((farm) => (
+              <FarmCard key={farm.id ?? farm.no} farm={farm} />
+            ))}
           </ProfileSection>
 
           {/* Add/Edit form: Affiliation & Status */}
@@ -314,6 +301,41 @@ function ProfileSection({ title, children }) {
       <div className="agri-detail-section-title">{title}</div>
       <div className="agri-kv-grid">{children}</div>
     </section>
+  );
+}
+
+// One farm (Farm 1, Farm 2…): its barangay, sitio/purok, size, ownership,
+// PCIC and GPS point.
+function FarmCard({ farm }) {
+  const hasPoint = farm.latitude != null && farm.longitude != null;
+  return (
+    <div className="agri-farm-card" style={{ gridColumn: "1 / -1" }}>
+      <div className="agri-farm-card-head">
+        <strong>Farm {farm.no}</strong>
+        <span className="agri-muted">{farm.barangayName ? `Barangay ${farm.barangayName}` : DASH}</span>
+      </div>
+      <div className="agri-kv-grid">
+        <Info label="Sitio / Purok" value={farm.location} />
+        <Info label="Farm Size (ha)" value={farm.size ? farm.size : null} />
+        <Info label="Ownership / Tenurial Status" value={farm.ownershipType} />
+        <Info label="PCIC Insured" value={farm.pcicInsured} />
+        <Info
+          label="GPS Location"
+          wide
+          value={
+            hasPoint ? (
+              <>
+                {farm.pointSource === "proof_of_planting" ? "From proof of planting" : "Set by the MAO Admin"}
+                {farm.pointSetAt ? ` (${formatDate(farm.pointSetAt)})` : ""} ·{" "}
+                <a href={`https://www.google.com/maps?q=${farm.latitude},${farm.longitude}`} target="_blank" rel="noreferrer">See on map</a>
+              </>
+            ) : (
+              "No location yet"
+            )
+          }
+        />
+      </div>
+    </div>
   );
 }
 

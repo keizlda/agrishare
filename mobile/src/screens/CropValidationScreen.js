@@ -31,6 +31,9 @@ export default function CropValidationScreen({ navigation, route }) {
   // was planted): undefined while loading, null if none yet.
   const [received, setReceived] = useState(undefined);
   const [cropType, setCropType] = useState(prev?.cropType && CROP_TYPES.includes(prev.cropType) ? prev.cropType : prev?.cropType ? "Other" : "Rice");
+  // Which farm (only asked when the farmer has more than one).
+  const farms = farmer?.farms ?? [];
+  const [farmId, setFarmId] = useState(prev?.parcelId ?? farms[0]?.id ?? null);
   const [areaPlanted, setAreaPlanted] = useState(prev?.areaHa != null ? Number(prev.areaHa).toFixed(2) : "0.50");
   // Typed MM/DD/YYYY; plantingIso is the real date it spells, or null.
   const [plantingDate, setPlantingDate] = useState(prev?.plantingIso ? `${prev.plantingIso.slice(5, 7)}/${prev.plantingIso.slice(8, 10)}/${prev.plantingIso.slice(0, 4)}` : "");
@@ -260,6 +263,7 @@ export default function CropValidationScreen({ navigation, route }) {
     try {
       const saved = await submitCropValidation({
         farmerId: farmer.farmerId,
+        parcelId: farmId,
         photoPath,
         latitude: location.latitude,
         longitude: location.longitude,
@@ -457,6 +461,26 @@ export default function CropValidationScreen({ navigation, route }) {
         </Modal>
 
         <Card title="Validation Details" icon="document-text-outline">
+          {farms.length > 1 && (
+            <>
+              <Text style={styles.fieldLabel}>Which farm?</Text>
+              <View style={styles.chipRow}>
+                {farms.map((fm) => (
+                  <TouchableOpacity
+                    key={fm.id}
+                    onPress={() => setFarmId(fm.id)}
+                    style={[styles.chip, farmId === fm.id && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: farmId === fm.id }}
+                  >
+                    <Text style={[styles.chipText, farmId === fm.id && styles.chipTextActive]}>
+                      Farm {fm.no}{fm.barangay ? ` · ${fm.barangay}` : ""} · {fm.sizeHa.toFixed(2)} ha
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
           <Text style={styles.fieldLabel}>Crop Type</Text>
           <View style={styles.chipRow}>
             {CROP_TYPES.map((c) => (
