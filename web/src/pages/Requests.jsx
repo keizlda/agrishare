@@ -216,8 +216,10 @@ function FarmerRequestsView({ isMAO }) {
                 <tr><th>Farmer</th><th>Commodity</th><th className="text-end">Quantity</th><th>Date Requested</th><th>Status</th></tr>
               </thead>
               <tbody>
-                {pageItems.map((r) => (
-                  <tr key={r.id} {...rowLinkProps(() => { setSelectedId(r.id); revealDetail(); }, { selected: r.id === selectedId })}>
+                {pageItems.map((r) => {
+                  const link = rowLinkProps(() => { setSelectedId(r.id); revealDetail(); }, { selected: r.id === selectedId });
+                  return (
+                  <tr key={r.id} {...link} className={`${link.className}${r.filedByFa ? " agri-row-filed" : ""}`}>
                     <td>
                       <span className="agri-farmer-cell">
                         <FarmerAvatar url={r.avatarUrl} firstName={r.farmerFirstName} lastName={r.farmerLastName} size={28} />
@@ -233,7 +235,8 @@ function FarmerRequestsView({ isMAO }) {
                     <td>{formatDate(r.requestDate)}</td>
                     <td><Pill status={reviewLabel(r)} /></td>
                   </tr>
-                ))}
+                  );
+                })}
                 {loading && (
                   <tr><td colSpan={5} className="agri-muted text-center py-4">Loading requests…</td></tr>
                 )}

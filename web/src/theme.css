@@ -1283,6 +1283,15 @@ table.agri-table tbody tr.agri-row-link.selected {
   background: var(--agri-row-selected);
 }
 
+/* A request the Farmers' Association President filed for a farmer (verbal
+   request): a light blue row with a blue edge, so the MAO spots it. */
+table.agri-table tbody tr.agri-row-filed:not(.selected):not(:hover) {
+  background: var(--agri-blue-bg);
+}
+table.agri-table tbody tr.agri-row-filed > td:first-child {
+  box-shadow: inset 3px 0 0 var(--agri-blue-text);
+}
+
 table.agri-table tbody tr.agri-row-link:not(.selected):has(.agri-row-actions:hover) {
   background: transparent;
 }
