@@ -17,7 +17,7 @@ const SELECT = `
   household_head, household_members, org_affiliation, association_id, status, created_at,
   profiles!profile_id ( avatar_url, role ),
   addresses ( street, sitio_id, barangay, barangay_id, municipality, province ),
-  farm_parcels ( parcel_id, parcel_no, barangay_id, barangays ( name ), farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, farm_latitude, farm_longitude, farm_location_source, farm_location_set_at, crops ( crop_type, crop_type_id ) ),
+  farm_parcels ( parcel_id, parcel_no, barangay_id, barangays ( name, center_lat, center_lng ), farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, farm_latitude, farm_longitude, farm_location_source, farm_location_set_at, crops ( crop_type, crop_type_id ) ),
   farmer_types ( id, name, sort_order )
 `;
 
@@ -88,6 +88,8 @@ export function mapFarms(parcels) {
     no: i + 1,
     barangayId: p.barangay_id ?? null,
     barangayName: p.barangays?.name ?? "",
+    // Where the map starts for a farm with no pin yet.
+    barangayCenter: p.barangays?.center_lat != null && p.barangays?.center_lng != null ? { lat: Number(p.barangays.center_lat), lng: Number(p.barangays.center_lng) } : null,
     sitioId: p.sitio_id ?? null,
     location: p.farm_location ?? "",
     size: p.farm_size_hectares != null ? Number(p.farm_size_hectares) : 0,
@@ -155,6 +157,14 @@ function mapFarmer(row) {
     status: dbStatusToLabel(row.status),
     dateRegistered: row.created_at?.slice(0, 10),
   };
+}
+
+// MAO Admin: set or move a farm's pin on the map (saved as set by the MAO
+// Admin, with the date). Returns the farm's new point.
+export async function setFarmPoint(parcelId, lat, lng) {
+  const { data, error } = await supabase.rpc("set_farm_point", { p_parcel_id: parcelId, p_lat: lat, p_lng: lng });
+  if (error) throw error;
+  return { latitude: Number(data.latitude), longitude: Number(data.longitude), pointSource: data.source, pointSetAt: data.set_at };
 }
 
 export async function listFarmers() {

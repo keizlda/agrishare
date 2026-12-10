@@ -584,7 +584,17 @@ export default function Farmers() {
       </div>
 
       {viewing && (
-        <FarmerProfileDrawer farmer={viewing} showAccount={isMAO} onClose={() => setViewing(null)} />
+        <FarmerProfileDrawer
+          farmer={viewing}
+          showAccount={isMAO}
+          canSetLocation={isMAO}
+          onFarmPointSaved={(parcelId, point) => {
+            const withPoint = (f) => ({ ...f, farms: f.farms.map((fm) => (fm.id === parcelId ? { ...fm, ...point } : fm)) });
+            setFarmers((prev) => prev.map((f) => (f.id === viewing.id ? withPoint(f) : f)));
+            setViewing((v) => (v ? withPoint(v) : v));
+          }}
+          onClose={() => setViewing(null)}
+        />
       )}
 
       {modal && (

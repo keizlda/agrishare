@@ -5342,3 +5342,23 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   margin-bottom: 8px;
   font-size: 0.86rem;
 }
+/* Farmer profile: each farm's lot on a small map. */
+.agri-farm-map {
+  height: 190px;
+  margin-top: 10px;
+  border: 1px solid var(--agri-divider);
+  border-radius: 8px;
+  overflow: hidden;
+  z-index: 0;
+}
+.agri-farm-map-loading {
+  background: var(--agri-chip-bg);
+}
+.agri-farm-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}

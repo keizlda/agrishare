@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { MapPin, X } from "lucide-react";
 import Pill from "../ui/Pill.jsx";
 import { TypeChips } from "./FarmerTypes.jsx";
 import { useEscapeToClose } from "../../hooks/useEscapeToClose.js";
-import { getFarmerProfileExtras } from "../../lib/api/farmers.js";
+import { getFarmerProfileExtras, setFarmPoint } from "../../lib/api/farmers.js";
 import { listFarmerDistributionHistory } from "../../lib/api/distributions.js";
 import { listSubmissionsForFarmer } from "../../lib/api/cropValidation.js";
 import { inYear, listHarvestReports, totals as harvestTotals } from "../../lib/api/harvest.js";
@@ -13,6 +13,8 @@ import { formatDate } from "../../lib/dates.js";
 import { friendlyError } from "../../lib/friendlyError.js";
 
 const DASH = "—";
+// The map loads with the profile only when a farm needs it (Leaflet).
+const FarmMap = lazy(() => import("./FarmMap.jsx"));
 // Harvests are grouped by harvest date (this year), not by season.
 const THIS_YEAR = Number(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }).slice(0, 4));
 const show = (v) => (v === null || v === undefined || v === "" ? DASH : v);
@@ -37,7 +39,7 @@ function totalsByUnit(rows) {
 // form's, in the form's order and with its labels, read from `farmer` — the
 // same list row the form is filled from — so the panel mirrors what the
 // admin entered.
-export default function FarmerProfileDrawer({ farmer, showAccount, onClose }) {
+export default function FarmerProfileDrawer({ farmer, showAccount, canSetLocation = false, onFarmPointSaved, onClose }) {
   const [extras, setExtras] = useState(null);
   const [history, setHistory] = useState(null);
   const [submissions, setSubmissions] = useState(null);
@@ -141,7 +143,7 @@ export default function FarmerProfileDrawer({ farmer, showAccount, onClose }) {
             {/* An empty Farm Size is saved as 0. With more than one farm: the total. */}
             <Info label={(f.farms?.length ?? 0) > 1 ? `Total Farm Size (${f.farms.length} farms)` : "Farm Size (ha)"} value={f.farmSize ? `${f.farmSize} ha` : null} />
             {(f.farms ?? []).map((farm) => (
-              <FarmCard key={farm.id ?? farm.no} farm={farm} />
+              <FarmCard key={farm.id ?? farm.no} farm={farm} canSetLocation={canSetLocation} onSaved={(point) => onFarmPointSaved?.(farm.id, point)} />
             ))}
           </ProfileSection>
 
@@ -305,11 +307,36 @@ function ProfileSection({ title, children }) {
 }
 
 // One farm (Farm 1, Farm 2…): its barangay, sitio/purok, size, ownership,
-// PCIC and GPS point.
-function FarmCard({ farm }) {
+// PCIC, and its lot on a small map with the pin. The MAO Admin sets or moves
+// the pin by clicking the map, then Save location; a farm with no pin shows
+// "No location yet" and "Set location".
+function FarmCard({ farm, canSetLocation, onSaved }) {
   const hasPoint = farm.latitude != null && farm.longitude != null;
+  const point = hasPoint ? { lat: farm.latitude, lng: farm.longitude } : null;
+  // Placing a pin: null = not placing; {} = waiting for a click; {lat, lng} = picked.
+  const [placing, setPlacing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState(null); // { tone, text }
+  const picked = placing?.lat != null ? placing : null;
+  const showMap = hasPoint || placing !== null;
+
+  async function save() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const saved = await setFarmPoint(farm.id, picked.lat, picked.lng);
+      onSaved?.(saved);
+      setPlacing(null);
+      setMessage({ tone: "success", text: "Location saved." });
+    } catch (err) {
+      setMessage({ tone: "error", text: friendlyError(err, "Couldn't save the location.") });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="agri-farm-card" style={{ gridColumn: "1 / -1" }}>
+    <div className="agri-farm-card" style={{ gridColumn: "1 / -1" }} role="group" aria-label={`Farm ${farm.no}`}>
       <div className="agri-farm-card-head">
         <strong>Farm {farm.no}</strong>
         <span className="agri-muted">{farm.barangayName ? `Barangay ${farm.barangayName}` : DASH}</span>
@@ -335,6 +362,35 @@ function FarmCard({ farm }) {
           }
         />
       </div>
+      {showMap && (
+        <Suspense fallback={<div className="agri-farm-map agri-farm-map-loading" aria-hidden="true" />}>
+          <FarmMap
+            point={point}
+            pending={picked}
+            center={farm.barangayCenter}
+            onPick={canSetLocation && placing !== null ? (lat, lng) => setPlacing({ lat, lng }) : null}
+            label={`Map of Farm ${farm.no}`}
+          />
+        </Suspense>
+      )}
+      {canSetLocation && (
+        <div className="agri-farm-map-actions">
+          {placing === null ? (
+            <button type="button" className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" onClick={() => { setPlacing({}); setMessage(null); }}>
+              <MapPin size={14} /> {hasPoint ? "Move pin" : "Set location"}
+            </button>
+          ) : (
+            <>
+              <span className="agri-muted" style={{ fontSize: "0.78rem", flex: 1 }}>
+                {picked ? `New location: ${picked.lat.toFixed(6)}, ${picked.lng.toFixed(6)}` : "Click the map where the farm is."}
+              </span>
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setPlacing(null)} disabled={saving}>Cancel</button>
+              <button type="button" className="btn btn-sm btn-agri-primary" onClick={save} disabled={saving || !picked}>{saving ? "Saving…" : "Save location"}</button>
+            </>
+          )}
+        </div>
+      )}
+      {message && <div className={`agri-list-note ${message.tone === "error" ? "error" : ""}`} role="status" style={{ marginTop: 6 }}>{message.text}</div>}
     </div>
   );
 }
