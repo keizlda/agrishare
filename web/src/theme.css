@@ -3363,6 +3363,14 @@ input[type="number"] {
 .agri-type-totals strong {
   color: var(--agri-text);
 }
+/* The total per type of farmer under the tagged list. */
+.agri-type-totals-breakdown {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.agri-type-totals-breakdown li {
+  margin: 1px 0;
+}
 /* A tagged farmer whose Seed program is a different commodity. */
 .agri-enrolled-chip {
   display: inline-block;

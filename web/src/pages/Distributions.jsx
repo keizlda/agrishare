@@ -35,7 +35,7 @@ import BarangayFilter from "../components/lists/BarangayFilter.jsx";
 import { useBarangays } from "../hooks/useBarangays.js";
 import { entryForText, inBarangay } from "../lib/listMatch.js";
 import { formatItemsTotal, formatQuantity, isSplitQuantity, isWholeUnit, splitEqually } from "../lib/quantity.js";
-import { computeAllocation, describeCalculation, formatHectares, formatRate } from "../lib/allocation.js";
+import { computeAllocation, formatHectares, formatRate } from "../lib/allocation.js";
 import { UnitSelect } from "../components/commodities/CommodityFields.jsx";
 import { useUnits } from "../hooks/useUnits.js";
 import { friendlyError } from "../lib/friendlyError.js";
@@ -1124,7 +1124,13 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
     const rank = (k) => (k.startsWith("t") ? order.get(Number(k.slice(1))) ?? 999 : k === "name" ? 1000 : 1001);
     return [...out.entries()]
       .sort((a, b) => rank(a[0]) - rank(b[0]))
-      .map(([k, list]) => ({ key: k, label: k.startsWith("t") ? typeName(Number(k.slice(1))) : k === "name" ? "Added by name" : editing ? "Tagged before" : "Added", rows: list }));
+      .map(([k, list]) => ({
+        key: k,
+        label: k.startsWith("t") ? typeName(Number(k.slice(1))) : k === "name" ? "Added by name" : editing ? "Tagged before" : "Added",
+        rows: list,
+        // Each farmer is in one group only, so the groups add up to the total.
+        total: round2(list.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0)),
+      }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, farmerTypes, editing]);
 
@@ -1443,7 +1449,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                   <tbody key={g.key}>
                     <tr className="agri-tag-group-row">
                       <td colSpan={5}>
-                        {g.label} <span className="agri-muted">· {g.rows.length} {farmersWord(g.rows.length)}</span>
+                        {g.label} <span className="agri-muted">· {g.rows.length} {farmersWord(g.rows.length)} ·</span> {formatQuantity(g.total, unit)}
                       </td>
                     </tr>
                     {g.rows.map((row) => {
@@ -1486,14 +1492,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                               <button type="button" className="btn btn-sm btn-outline-secondary agri-adjust-btn" onClick={() => setAdjusting(row)} disabled={saving} aria-label={`Adjust quantity for ${fullName(row)}`}>
                                 Adjust
                               </button>
-                              {rate ? (
-                                <span className="agri-beneficiary-sub">
-                                  {describeCalculation(size, rate, unit)}
-                                  {state === "adjusted" && computed !== null ? ` = ${formatQuantity(computed, unit)}` : ""}
-                                </span>
-                              ) : state === "saved" ? (
-                                <span className="agri-beneficiary-sub">as saved before</span>
-                              ) : null}
+                              {!rate && state === "saved" && <span className="agri-beneficiary-sub">as saved before</span>}
                             </td>
                             <td className="agri-tag-remove-cell">
                               <button type="button" className="agri-icon-btn agri-type-remove" aria-label={`Remove ${fullName(row)}`} title="Remove" onClick={() => setPendingRemove({ kind: "row", row })} disabled={saving}>
@@ -1525,8 +1524,17 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                   ))}
                 </table>
               </div>
-              <div className="agri-type-totals">
-                {rows.length} {farmersWord(rows.length)} tagged · <strong>Total {formatQuantity(taggedTotal, unit)}</strong>
+              <div className="agri-type-totals" aria-label="Totals">
+                {rows.length} {farmersWord(rows.length)} tagged · <strong>Total{commodity?.name ? ` ${commodity.name}` : ""}: {formatQuantity(taggedTotal, unit)}</strong>
+                {groups.length > 1 && (
+                  <ul className="agri-type-totals-breakdown">
+                    {groups.map((g) => (
+                      <li key={g.key}>
+                        {g.label}: {g.rows.length} {farmersWord(g.rows.length)} · <strong>{formatQuantity(g.total, unit)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </>
           )}
