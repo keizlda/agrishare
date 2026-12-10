@@ -6,6 +6,8 @@ import { Megaphone } from "lucide-react-native";
 import ScreenHeader from "../components/ScreenHeader";
 import PostCard from "../components/PostCard";
 import EmptyState from "../components/ui/EmptyState";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
+import Toast from "../components/ui/Toast";
 import { colors, radius } from "../theme";
 import { useAuth } from "../context/AuthContext";
 import { useDeleteAnnouncement } from "../hooks/useDeleteAnnouncement";
@@ -103,10 +105,23 @@ export default function AnnouncementsScreen({ navigation }) {
     else if (u.type === "announcement") setTab("Announcements");
   }
 
-  function removeUpdate(id) {
-    const snapshot = updates;
-    setUpdates((prev) => prev.filter((x) => x.id !== id));
-    deleteNotification(id).catch(() => setUpdates(snapshot));
+  // Deleting an update asks first; a message says whether it worked.
+  const [pendingUpdate, setPendingUpdate] = useState(null);
+  const [deletingUpdate, setDeletingUpdate] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState(null); // { id, message, tone }
+  async function removeUpdate() {
+    const u = pendingUpdate;
+    setDeletingUpdate(true);
+    try {
+      await deleteNotification(u.id);
+      setUpdates((prev) => prev.filter((x) => x.id !== u.id));
+      setUpdateNotice({ id: Date.now(), message: "Update deleted.", tone: "success" });
+    } catch (err) {
+      setUpdateNotice({ id: Date.now(), message: friendlyError(err, "Couldn't delete the update. Please try again."), tone: "error" });
+    } finally {
+      setDeletingUpdate(false);
+      setPendingUpdate(null);
+    }
   }
 
   function markAllUpdatesRead() {
@@ -161,7 +176,7 @@ export default function AnnouncementsScreen({ navigation }) {
                   <Text style={[styles.title, !u.isRead && { fontWeight: "800" }]}>{u.title}</Text>
                   <Text style={styles.body} numberOfLines={3}>{u.message}</Text>
                 </View>
-                <TouchableOpacity onPress={() => removeUpdate(u.id)} style={styles.archiveBtn} accessibilityLabel="Delete update">
+                <TouchableOpacity onPress={() => setPendingUpdate(u)} style={styles.archiveBtn} accessibilityLabel="Delete update">
                   <Ionicons name="trash-outline" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
               </TouchableOpacity>
@@ -190,6 +205,21 @@ export default function AnnouncementsScreen({ navigation }) {
         />
       )}
       {toast}
+      <ConfirmDialog
+        visible={!!pendingUpdate}
+        title={`Delete “${pendingUpdate?.title ?? "this update"}”?`}
+        message="This can't be undone."
+        busy={deletingUpdate}
+        onConfirm={removeUpdate}
+        onCancel={() => setPendingUpdate(null)}
+      />
+      <Toast
+        key={updateNotice?.id ?? "none"}
+        visible={!!updateNotice}
+        message={updateNotice?.message ?? ""}
+        tone={updateNotice?.tone}
+        onDone={() => setUpdateNotice(null)}
+      />
     </View>
   );
 }

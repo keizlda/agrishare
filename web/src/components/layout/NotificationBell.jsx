@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, BellOff, CheckCircle2, Inbox, MailOpen, Mail, MoreHorizontal, Package, ShieldCheck, Trash2, X, XCircle } from "lucide-react";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
@@ -16,7 +16,6 @@ import {
 
 const PAGE_SIZE = 20;
 const POLL_MS = 60000;
-const UNDO_MS = 5000;
 
 const TYPE_ICON = {
   approved: { Icon: CheckCircle2, color: "var(--agri-primary-dark)", bg: "var(--agri-primary-light)" },
@@ -68,7 +67,7 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
   const [menuId, setMenuId] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [toast, setToast] = useState(null);
-  const pendingDeletes = useRef(new Map());
+  const [pendingDelete, setPendingDelete] = useState(null);
 
   const refreshCount = useCallback(() => {
     getUnreadCount().then(setUnread).catch(() => {});
@@ -99,19 +98,6 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
     else setMenuId(null);
   }, [open, tab, load]);
 
-  // Anything still inside its undo window when the bar unmounts (logout,
-  // navigation away) is committed rather than silently dropped.
-  useEffect(() => {
-    const pending = pendingDeletes.current;
-    return () => {
-      for (const [id, entry] of pending) {
-        clearTimeout(entry.timer);
-        deleteNotification(id).catch(() => {});
-      }
-      pending.clear();
-    };
-  }, []);
-
   const visible = useMemo(() => (tab === "unread" ? items.filter((n) => !n.isRead) : items), [items, tab]);
 
   const groups = useMemo(() => {
@@ -129,11 +115,13 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
     try {
       await request();
       refreshCount();
+      return true;
     } catch {
       setItems(snapshot.items);
       setUnread(snapshot.unread);
       setHasMore(snapshot.hasMore);
       setToast({ tone: "error", message: errorMessage });
+      return false;
     }
   }
 
@@ -166,51 +154,36 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
     if (n.link) navigate(n.link);
   }
 
-  // Delete is deferred for the length of the Undo toast: the row leaves the
-  // list immediately, but the DELETE only fires once the window closes, so
-  // Undo is a plain local restore (clients have no INSERT policy to re-create
-  // a row with).
-  function handleDelete(n) {
+  // Delete asks first ("Delete …? This can't be undone."), then the row
+  // leaves the list and comes back if the server refuses.
+  function askDelete(n) {
     setMenuId(null);
+    setPendingDelete(n);
+  }
+
+  async function handleDelete(n) {
+    setPendingDelete(null);
     setItems((prev) => prev.filter((x) => x.id !== n.id));
     if (!n.isRead) setUnread((c) => Math.max(0, c - 1));
-
-    const timer = setTimeout(async () => {
-      pendingDeletes.current.delete(n.id);
-      try {
-        await deleteNotification(n.id);
-        refreshCount();
-      } catch {
-        setItems((prev) => insertSorted(prev, n));
-        if (!n.isRead) setUnread((c) => c + 1);
-        setToast({ tone: "error", message: "Couldn't delete the notification." });
-      }
-    }, UNDO_MS);
-    pendingDeletes.current.set(n.id, { timer });
-
-    setToast({
-      tone: "success",
-      message: "Notification deleted.",
-      action: {
-        label: "Undo",
-        onClick: () => {
-          clearTimeout(timer);
-          pendingDeletes.current.delete(n.id);
-          setItems((prev) => insertSorted(prev, n));
-          if (!n.isRead) setUnread((c) => c + 1);
-          setToast(null);
-        },
-      },
-    });
+    try {
+      await deleteNotification(n.id);
+      refreshCount();
+      setToast({ tone: "success", message: "Notification deleted." });
+    } catch {
+      setItems((prev) => insertSorted(prev, n));
+      if (!n.isRead) setUnread((c) => c + 1);
+      setToast({ tone: "error", message: "Couldn't delete the notification." });
+    }
   }
 
   async function handleClearRead() {
     setConfirmClear(false);
-    await optimistic(
+    const ok = await optimistic(
       () => setItems((prev) => prev.filter((x) => !x.isRead)),
       clearReadNotifications,
-      "Couldn't clear notifications.",
+      "Couldn't delete the read notifications.",
     );
+    if (ok) setToast({ tone: "success", message: "Read notifications deleted." });
   }
 
   async function loadMore() {
@@ -312,7 +285,7 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
                           >
                             {n.isRead ? <Mail size={14} /> : <MailOpen size={14} />}
                           </button>
-                          <button type="button" className="agri-notif-action danger" title="Delete" aria-label="Delete notification" onClick={() => handleDelete(n)}>
+                          <button type="button" className="agri-notif-action danger" title="Delete" aria-label="Delete notification" onClick={() => askDelete(n)}>
                             <Trash2 size={14} />
                           </button>
                         </div>
@@ -331,7 +304,7 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
                             <button type="button" role="menuitem" onClick={() => { setMenuId(null); setRead(n, !n.isRead); }}>
                               {n.isRead ? "Mark as unread" : "Mark as read"}
                             </button>
-                            <button type="button" role="menuitem" className="danger" onClick={() => handleDelete(n)}>Delete</button>
+                            <button type="button" role="menuitem" className="danger" onClick={() => askDelete(n)}>Delete</button>
                           </div>
                         )}
                       </li>
@@ -360,11 +333,20 @@ export default function NotificationBell({ open, onToggle, onClose, variant = "d
 
       {confirmClear && (
         <ConfirmDialog
-          title="Clear read notifications?"
-          message="This permanently removes every notification you've already read. Unread ones are kept."
-          confirmLabel="Clear"
+          title="Delete all read notifications?"
+          message="This can't be undone. Every notification you've already read is removed; unread ones are kept."
+          confirmLabel="Yes, delete"
           onConfirm={handleClearRead}
           onCancel={() => setConfirmClear(false)}
+        />
+      )}
+      {pendingDelete && (
+        <ConfirmDialog
+          title={`Delete “${pendingDelete.title}”?`}
+          message="This can't be undone."
+          confirmLabel="Yes, delete"
+          onConfirm={() => handleDelete(pendingDelete)}
+          onCancel={() => setPendingDelete(null)}
         />
       )}
 

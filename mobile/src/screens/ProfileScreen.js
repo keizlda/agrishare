@@ -8,6 +8,7 @@ import Pill from "../components/Pill";
 import Avatar from "../components/Avatar";
 import AvatarCropModal from "../components/AvatarCropModal";
 import Toast from "../components/ui/Toast";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import { colors, radius, shadow, shadows, spacing } from "../theme";
 import { useAuth } from "../context/AuthContext";
 import { removeAvatar, uploadAvatar } from "../lib/api/profile";
@@ -87,17 +88,24 @@ export default function ProfileScreen({ navigation }) {
     }
   }
 
-  async function handleRemove() {
+  // Remove Photo asks first; the photo is deleted only after Yes, delete.
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  function askRemove() {
     setSheetOpen(false);
+    setConfirmRemove(true);
+  }
+
+  async function handleRemove() {
     setUploading(true);
     try {
       await removeAvatar(farmer.profileId);
       updateAvatarUrl(null);
-      showToast("Profile picture removed.");
+      showToast("Profile picture deleted.");
     } catch (err) {
-      showToast(friendlyError(err, "Couldn't remove your profile picture."), "error");
+      showToast(friendlyError(err, "Couldn't delete your profile picture."), "error");
     } finally {
       setUploading(false);
+      setConfirmRemove(false);
     }
   }
 
@@ -197,7 +205,7 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.sheetHandle} />
             <SheetOption icon="camera-outline" label="Take Photo" onPress={() => pickPhoto("camera")} />
             <SheetOption icon="image-outline" label="Choose from Gallery" onPress={() => pickPhoto("gallery")} />
-            {!!farmer?.avatarUrl && <SheetOption icon="trash-outline" label="Remove Photo" danger onPress={handleRemove} />}
+            {!!farmer?.avatarUrl && <SheetOption icon="trash-outline" label="Remove Photo" danger onPress={askRemove} />}
             <SheetOption icon="close-outline" label="Cancel" onPress={() => setSheetOpen(false)} last />
           </View>
         </TouchableOpacity>
@@ -205,6 +213,14 @@ export default function ProfileScreen({ navigation }) {
 
       <AvatarCropModal visible={!!cropUri} uri={cropUri} onCancel={() => setCropUri(null)} onConfirm={handleCropConfirm} />
 
+      <ConfirmDialog
+        visible={confirmRemove}
+        title="Delete your profile picture?"
+        message="This can't be undone."
+        busy={uploading}
+        onConfirm={handleRemove}
+        onCancel={() => setConfirmRemove(false)}
+      />
       <Toast visible={toast.visible} message={toast.message} tone={toast.tone} onDone={() => setToast((t) => ({ ...t, visible: false }))} />
     </TabScreenLayout>
   );

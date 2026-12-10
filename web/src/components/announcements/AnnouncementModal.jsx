@@ -92,6 +92,8 @@ export default function AnnouncementModal({ announcement, barangays: barangaysPr
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Removing the post's photo asks first.
+  const [confirmPhoto, setConfirmPhoto] = useState(false);
   const textRef = useRef(null);
   const fileRef = useRef(null);
   const savingRef = useRef(false);
@@ -191,7 +193,7 @@ export default function AnnouncementModal({ announcement, barangays: barangaysPr
     if (dirty) setConfirmDiscard(true);
     else onClose();
   }
-  useEscapeToClose(!confirmDiscard, requestClose);
+  useEscapeToClose(!confirmDiscard && !confirmPhoto, requestClose);
 
   const clear = (key) => setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
 
@@ -211,6 +213,7 @@ export default function AnnouncementModal({ announcement, barangays: barangaysPr
   }
 
   function removePhoto() {
+    setConfirmPhoto(false);
     if (imageFile) {
       URL.revokeObjectURL(imagePreview);
       setImageFile(null);
@@ -466,7 +469,7 @@ export default function AnnouncementModal({ announcement, barangays: barangaysPr
             {photoSrc ? (
               <div className="agri-post-photo">
                 <img src={photoSrc} alt="Photo for this post" />
-                <button type="button" className="agri-post-photo-remove" aria-label="Remove photo" onClick={removePhoto} disabled={saving}>
+                <button type="button" className="agri-post-photo-remove" aria-label="Remove photo" onClick={() => setConfirmPhoto(true)} disabled={saving}>
                   <X size={16} />
                 </button>
               </div>
@@ -505,6 +508,15 @@ export default function AnnouncementModal({ announcement, barangays: barangaysPr
         </div>
       </div>
 
+      {confirmPhoto && (
+        <ConfirmDialog
+          title={imageFile ? `Delete ${imageFile.name}?` : "Delete this post's photo?"}
+          message={imageFile ? "This can't be undone." : "This can't be undone once you save the post."}
+          confirmLabel="Yes, delete"
+          onConfirm={removePhoto}
+          onCancel={() => setConfirmPhoto(false)}
+        />
+      )}
       {confirmDiscard && (
         <ConfirmDialog
           title="Discard this post?"

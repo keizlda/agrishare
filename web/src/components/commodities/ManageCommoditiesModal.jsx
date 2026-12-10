@@ -161,8 +161,8 @@ export default function ManageCommoditiesModal({ commodities, onClose, onUpdated
       {pendingDelete && (
         <ConfirmDialog
           title={`Delete ${pendingDelete.name}?`}
-          message="It won't be offered for new distributions. Past distributions, requests and reports keep showing it."
-          confirmLabel="Delete"
+          message="This can't be undone. It won't be offered for new distributions; past distributions, requests and reports keep showing it."
+          confirmLabel="Yes, delete"
           onConfirm={() => remove(pendingDelete)}
           onCancel={() => setPendingDelete(null)}
         />

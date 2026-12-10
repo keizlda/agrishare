@@ -558,9 +558,9 @@ function DeleteDistributionButton({ distribution, onDeleted, onError }) {
 
       {pendingDelete && (
         <ConfirmDialog
-          title="Delete this distribution?"
+          title={`Delete ${distribution.program || "this distribution"}?`}
           message="This can't be undone."
-          confirmLabel="Delete"
+          confirmLabel="Yes, delete"
           onConfirm={handleConfirm}
           onCancel={() => setPendingDelete(false)}
         />
@@ -677,6 +677,9 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
   const typeLoadingRef = useRef(false);
   const [tagNote, setTagNote] = useState(null); // { tone, text }
   const [pendingUntag, setPendingUntag] = useState(null); // { type, shared: [farmerId] }
+  // Taking beneficiaries off asks first: { kind: "row", row } or
+  // { kind: "type", type, only, shared }.
+  const [pendingRemove, setPendingRemove] = useState(null);
   const [showReasonErrors, setShowReasonErrors] = useState(false);
   // The commodity's rate changed since this (Ongoing) distribution was
   // saved: offer to recompute once.
@@ -965,9 +968,9 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
       const mine = rows.filter((r) => r.viaTypes.includes(key));
       const shared = mine.filter((r) => r.byName || r.viaTypes.length > 1).map((r) => r.farmerId);
       const only = mine.filter((r) => !r.byName && r.viaTypes.length === 1).map((r) => r.farmerId);
-      untagType(key, only, []);
-      if (shared.length) setPendingUntag({ type, shared });
-      else setTagNote({ tone: "info", text: `Removed ${only.length} ${type.name.toLowerCase()}${only.length === 1 ? "" : "s"}.` });
+      // Farmers added only by this type come off the list: ask first.
+      if (only.length) setPendingRemove({ kind: "type", type, only, shared });
+      else finishUntag(type, only, shared);
       return;
     }
     const program = form.program.trim();
@@ -1026,6 +1029,12 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
       typeLoadingRef.current = false;
       setTypeLoading(null);
     }
+  }
+
+  function finishUntag(type, only, shared) {
+    untagType(type.id, only, []);
+    if (shared.length) setPendingUntag({ type, shared });
+    else setTagNote({ tone: "info", text: `Removed ${only.length} ${type.name.toLowerCase()}${only.length === 1 ? "" : "s"}.` });
   }
 
   // Takes a type's chip off: `remove` farmers come off the list; everyone
@@ -1423,7 +1432,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                               ) : null}
                             </td>
                             <td className="agri-tag-remove-cell">
-                              <button type="button" className="agri-icon-btn agri-type-remove" aria-label={`Remove ${fullName(row)}`} title="Remove" onClick={() => handleRemoveFarmer(row.farmerId)} disabled={saving}>
+                              <button type="button" className="agri-icon-btn agri-type-remove" aria-label={`Remove ${fullName(row)}`} title="Remove" onClick={() => setPendingRemove({ kind: "row", row })} disabled={saving}>
                                 <X size={14} />
                               </button>
                             </td>
@@ -1485,6 +1494,27 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
               danger={false}
               onConfirm={doSave}
               onCancel={() => setConfirmReopen(false)}
+            />
+          )}
+
+          {pendingRemove && (
+            <ConfirmDialog
+              title={
+                pendingRemove.kind === "row"
+                  ? `Delete ${fullName(pendingRemove.row)}?`
+                  : `Delete ${pendingRemove.only.length} ${pendingRemove.type.name.toLowerCase()}${pendingRemove.only.length === 1 ? "" : "s"}?`
+              }
+              message={`This can't be undone once the distribution is saved: ${pendingRemove.kind === "row" ? "they come" : pendingRemove.only.length === 1 ? "the farmer added by this type comes" : "the farmers added by this type come"} off the beneficiary list.`}
+              confirmLabel="Yes, delete"
+              onConfirm={() => {
+                const p = pendingRemove;
+                setPendingRemove(null);
+                if (p.kind === "row") {
+                  handleRemoveFarmer(p.row.farmerId);
+                  setTagNote({ tone: "info", text: `Removed ${fullName(p.row)}.` });
+                } else finishUntag(p.type, p.only, p.shared);
+              }}
+              onCancel={() => setPendingRemove(null)}
             />
           )}
 

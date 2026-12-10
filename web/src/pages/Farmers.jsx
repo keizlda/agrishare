@@ -403,15 +403,19 @@ export default function Farmers() {
   const { page, setPage, totalPages, pageItems } = usePagination(filtered, pageSize, [debouncedSearch, statusFilter, typeFilter, barangayFilter].join("|"));
   useCardLabels(tableRef);
 
+  const [deletingFarmer, setDeletingFarmer] = useState(false);
   async function handleDelete(id) {
+    const name = pendingDelete ? `${pendingDelete.firstName} ${pendingDelete.lastName}` : "The farmer";
     setActionError("");
+    setDeletingFarmer(true);
     try {
       await deleteFarmer(id);
       setFarmers((prev) => prev.filter((f) => f.id !== id));
-      setToast({ tone: "success", message: "Farmer removed." });
+      setToast({ tone: "success", message: `${name} deleted.` });
     } catch (err) {
-      setActionError(friendlyError(err, "Couldn't remove this farmer. Please try again."));
+      setToast({ tone: "error", message: friendlyError(err, "Couldn't delete this farmer. Please try again.") });
     } finally {
+      setDeletingFarmer(false);
       setPendingDelete(null);
     }
   }
@@ -613,11 +617,12 @@ export default function Farmers() {
 
       {pendingDelete && (
         <ConfirmDialog
-          title="Delete Farmer Record?"
-          message={`Delete ${pendingDelete.firstName} ${pendingDelete.lastName}? They'll be removed from the farmer list and their mobile account will be disabled. Their past distribution records will be kept.`}
-          confirmLabel="Delete"
+          title={`Delete ${pendingDelete.firstName} ${pendingDelete.lastName}?`}
+          message="This can't be undone. They'll be removed from the farmer list and their mobile account will be disabled. Their past distribution records will be kept."
+          confirmLabel="Yes, delete"
+          busy={deletingFarmer}
           onConfirm={() => handleDelete(pendingDelete.id)}
-          onCancel={() => setPendingDelete(null)}
+          onCancel={() => !deletingFarmer && setPendingDelete(null)}
         />
       )}
 

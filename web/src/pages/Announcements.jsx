@@ -27,6 +27,12 @@ function searchText(a) {
   return [a.title, a.body, a.venue, ...dates(a.date), a.time && formatTime(a.time), ...dates(a.postedAt)].filter(Boolean).join(" \n").toLowerCase();
 }
 
+// A post's first line, cut to fit in the Delete question.
+function shortTitle(title) {
+  const line = String(title ?? "").split("\n")[0].trim() || "this post";
+  return line.length > 60 ? `${line.slice(0, 57).trimEnd()}…` : line;
+}
+
 // Announcements as a feed of posts. The MAO Admin creates posts from the
 // "What do you want to announce?" box at the top of the feed and has Edit /
 // Pin / Delete on each (⋯); the Farmers' Association President reads the
@@ -147,12 +153,12 @@ export default function Announcements() {
 
       {pendingDelete && (
         <ConfirmDialog
-          title="Delete this post?"
-          message="It will be removed for everyone, including farmers who already saw it."
-          confirmLabel="Delete"
+          title={`Delete “${shortTitle(pendingDelete.title)}”?`}
+          message="This can't be undone. The post is removed for everyone, including farmers who already saw it."
+          confirmLabel="Yes, delete"
           busy={deleting}
           onConfirm={confirmDelete}
-          onCancel={() => setPendingDelete(null)}
+          onCancel={() => !deleting && setPendingDelete(null)}
         />
       )}
 

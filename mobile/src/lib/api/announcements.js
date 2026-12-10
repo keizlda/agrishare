@@ -79,12 +79,6 @@ export async function hideAnnouncement(announcementId, farmerId) {
   if (error) throw error;
 }
 
-// "Undo": the post is back in their list.
-export async function unhideAnnouncement(announcementId, farmerId) {
-  const { error } = await supabase.from("announcement_hides").delete().eq("announcement_id", announcementId).eq("farmer_id", farmerId);
-  if (error) throw error;
-}
-
 // Idempotent: the (announcement_id, farmer_id) primary key + ignoreDuplicates
 // means re-opening a post never errors or moves its original read time.
 export async function markAnnouncementRead(announcementId, farmerId) {

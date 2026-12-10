@@ -169,12 +169,12 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
       await removeHarvestReport(item.id);
       setConfirmRemove(false);
       onRemoved(item);
-      onToast({ tone: "success", message: "Harvest report removed." });
+      onToast({ tone: "success", message: "Harvest report deleted." });
       if (goTo) onOpen(goTo);
       else onBack();
     } catch (err) {
       setConfirmRemove(false);
-      onToast({ tone: "error", message: friendlyError(err, "Couldn't remove this harvest report. Please try again.") });
+      onToast({ tone: "error", message: friendlyError(err, "Couldn't delete this harvest report. Please try again.") });
     } finally {
       savingRef.current = false;
       setSaving(null);
@@ -196,7 +196,7 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
             label="More actions"
             actions={[
               canEdit && { key: "edit", label: "Edit", icon: Pencil, onClick: () => setEditing(true) },
-              canRemove && { key: "remove", label: "Remove", icon: Trash2, danger: true, onClick: () => setConfirmRemove(true) },
+              canRemove && { key: "remove", label: "Delete", icon: Trash2, danger: true, onClick: () => setConfirmRemove(true) },
             ]}
           />
         </div>
@@ -386,12 +386,12 @@ export default function SubmissionView({ item, loading, loadError, list, user, i
       )}
       {confirmRemove && (
         <ConfirmDialog
-          title="Remove this harvest report?"
-          message={`${item.farmerName}'s ${raw.harvestMonth} harvest report (${formatKg(raw.yieldKg)}) will be removed from the list and reports. The record is kept in the Activity Log.`}
-          confirmLabel="Remove"
+          title={`Delete ${item.farmerName}'s ${raw.harvestMonth} harvest report?`}
+          message={`This can't be undone. The report (${formatKg(raw.yieldKg)}) is removed from the list and reports; the record is kept in the Activity Log.`}
+          confirmLabel="Yes, delete"
           busy={saving === "remove"}
           onConfirm={remove}
-          onCancel={() => setConfirmRemove(false)}
+          onCancel={() => saving !== "remove" && setConfirmRemove(false)}
         />
       )}
       {lightbox && photoUrl && (
