@@ -65,9 +65,12 @@ export default function RequestsScreen({ navigation, route }) {
   }, [farmer?.types]);
 
   const selected = commodities.find((c) => c.name === commodity) ?? null;
-  // One rate per commodity: suggested = farm size × the commodity's kg/ha rate.
+  // One rate per commodity: suggested = farm size × the commodity's rate per
+  // hectare, in its unit; a whole-numbers-only unit (bags…) gives the nearest
+  // whole number, at least 1.
   const rate = selected?.rate ?? null;
-  const suggested = rate && farmer?.farmSizeHa > 0 ? Math.round(farmer.farmSizeHa * 100 * Math.round(rate * 100) / 100) / 100 : null;
+  const exact = rate && farmer?.farmSizeHa > 0 ? Math.round(farmer.farmSizeHa * 100 * Math.round(rate * 100) / 100) / 100 : null;
+  const suggested = exact === null ? null : selected?.wholeOnly ? Math.max(1, Math.round(exact)) : exact;
 
   useEffect(() => {
     if (!quantityEdited) setQuantity(suggested !== null ? String(suggested) : "");
@@ -185,7 +188,7 @@ export default function RequestsScreen({ navigation, route }) {
                 />
                 {suggested !== null && (
                   <Text style={styles.hint}>
-                    Suggested for your {farmer.farmSizeHa.toFixed(2)} ha × {rate.toLocaleString()} kg/ha: {suggested.toLocaleString()} kg
+                    Suggested for your {farmer.farmSizeHa.toFixed(2)} ha × {rate.toLocaleString()} {selected.unit}/ha: {suggested.toLocaleString()} {selected.unit}
                   </Text>
                 )}
 

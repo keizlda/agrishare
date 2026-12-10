@@ -35,7 +35,9 @@ import BarangayFilter from "../components/lists/BarangayFilter.jsx";
 import { useBarangays } from "../hooks/useBarangays.js";
 import { entryForText, inBarangay } from "../lib/listMatch.js";
 import { formatItemsTotal, formatQuantity, isSplitQuantity, isWholeUnit, splitEqually } from "../lib/quantity.js";
-import { computeAllocation, describeCalculation, formatHectares, formatKg, formatRate } from "../lib/allocation.js";
+import { computeAllocation, describeCalculation, formatHectares, formatRate } from "../lib/allocation.js";
+import { UnitSelect } from "../components/commodities/CommodityFields.jsx";
+import { useUnits } from "../hooks/useUnits.js";
 import { friendlyError } from "../lib/friendlyError.js";
 import { DISTRIBUTION_STATUSES, completedOn } from "../lib/distributionStatus.js";
 import { rowLinkProps } from "../lib/rowLink.js";
@@ -356,12 +358,12 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
             <div>
               <div className="agri-detail-label">Commodity</div>
               {d.items.length ? d.items.map((i) => i.name).join(", ") : "—"}
-              {rates.length === 1 && <span className="agri-muted"> · {formatRate(rates[0])}</span>}
+              {rates.length === 1 && <span className="agri-muted"> · {formatRate(rates[0], d.items?.[0]?.unit)}</span>}
             </div>
             <div>
               <div className="agri-detail-label">{d.allocationKg != null ? "Total Quantity / Allocation" : "Total Quantity"}</div>
               {item ? formatItemsTotal(d.items) : "—"}
-              {d.allocationKg != null && <span className="agri-muted"> of {formatKg(d.allocationKg)}</span>}
+              {d.allocationKg != null && <span className="agri-muted"> of {formatQuantity(d.allocationKg, d.items?.[0]?.unit)}</span>}
             </div>
             <div><div className="agri-detail-label">Total Beneficiaries</div>{d.taggedBeneficiaryCount || d.beneficiaries} farmers{totalFarm > 0 ? <span className="agri-muted"> · {totalFarm.toLocaleString()} ha</span> : null}</div>
             {d.remarks && <div className="wide"><div className="agri-detail-label">Remarks</div>{d.remarks}</div>}
@@ -394,7 +396,7 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
                       </td>
                       <td className="agri-nowrap">{row.rsbsaNo}</td>
                       <td className="text-end">{row.farmSize > 0 ? `${row.farmSize.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha` : "—"}</td>
-                      <td className="text-end">{formatRate(row.rate)}</td>
+                      <td className="text-end">{formatRate(row.rate, row.unit)}</td>
                       <td className="text-end agri-nowrap">{formatQuantity(row.quantity, row.unit)}</td>
                     </tr>
                   ))}
@@ -587,7 +589,6 @@ function DeleteDistributionButton({ distribution, onDeleted, onError }) {
 const round2 =(n) => Math.round((Number(n) || 0) * 100) / 100;
 const fullName = (row) => `${row.firstName} ${row.lastName}`.trim();
 const farmersWord = (n) => (n === 1 ? "farmer" : "farmers");
-const isKgUnit = (unit) => String(unit ?? "").trim().toLowerCase() === "kg";
 const listNames = (names, max = 4) => (names.length > max ? `${names.slice(0, max).join(", ")} and ${names.length - max} more` : names.join(", "));
 
 function farmerRow(farmer, extra = {}) {
@@ -618,8 +619,9 @@ function farmerRow(farmer, extra = {}) {
   };
 }
 
-// The commodity's kg/ha rate, when quantities are computed from farm size.
-const rateOf = (commodity) => (commodity && isKgUnit(commodity.unit) && commodity.rate > 0 ? commodity.rate : null);
+// The commodity's per-hectare rate (in its own unit), when quantities are
+// computed from farm size.
+const rateOf = (commodity) => (commodity && commodity.rate > 0 ? commodity.rate : null);
 
 // How a row's quantity stands. A saved row whose quantity is unchanged keeps
 // the farm size and rate it was saved with (a later change to the
@@ -629,11 +631,12 @@ const rateOf = (commodity) => (commodity && isKgUnit(commodity.unit) && commodit
 // "adjusted": a quantity other than the computed one — changed in the Adjust
 // quantity window this time (row.adjustment: reason + documents), or saved
 // as adjusted before.
-function quantityState(row, rateNow) {
+// whole: the unit is whole-numbers-only (nearest whole number, at least 1).
+function quantityState(row, rateNow, whole = false) {
   const unchanged = !!row.saved && !row.recompute && round2(row.quantity) === row.saved.quantity;
   const rate = unchanged ? row.saved.rate : rateNow;
   const size = unchanged ? row.farmSize : row.currentFarmSize;
-  const computed = rate ? computeAllocation(rate, size) : null;
+  const computed = rate ? computeAllocation(rate, size, whole) : null;
   if (computed === null) {
     if (row.adjustment || (unchanged && row.saved.adjusted)) return { state: "adjusted", computed: null, rate: null, size };
     return { state: unchanged ? "saved" : "manual", computed: null, rate: null, size };
@@ -659,6 +662,8 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
           date: distribution.date,
           barangay: distribution.barangay,
           commodityId: primaryItem?.commodityId != null ? String(primaryItem.commodityId) : String(commodities[0]?.id ?? ""),
+          // The unit it was given in ("" = the commodity's).
+          unitId: primaryItem?.unitId != null ? String(primaryItem.unitId) : "",
           program: distribution.program ?? "",
           venue: distribution.venue,
           taggedBeneficiaries: [],
@@ -666,7 +671,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
           fundingSource: distribution.fundingSource ?? "",
           status: distribution.status,
         }
-      : { ...EMPTY_FORM, commodityId: String(commodities[0]?.id ?? "") },
+      : { ...EMPTY_FORM, commodityId: String(commodities[0]?.id ?? ""), unitId: "" },
   );
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -710,11 +715,18 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
   }, [commodities, editing, primaryItem]);
   const findCommodity = (id) => commodityOptions.find((c) => String(c.id) === String(id)) ?? null;
   const commodity = findCommodity(form.commodityId);
-  const unit = commodity?.unit ?? primaryItem?.unit ?? "kg";
-  const commodityRate = rateOverride ?? rateOf(commodity);
+  // The unit this distribution is given in: chosen here, else the commodity's.
+  // In another unit than the commodity's, the commodity's rate doesn't apply
+  // (no conversion): a rate is typed for this distribution, or it's split.
+  const [units, addUnit] = useUnits();
+  const unitId = form.unitId || (commodity?.unitId != null ? String(commodity.unitId) : primaryItem?.unitId != null ? String(primaryItem.unitId) : "");
+  const unit = units.find((u) => String(u.id) === unitId)?.name ?? (form.unitId ? primaryItem?.unit : commodity?.unit) ?? primaryItem?.unit ?? "kg";
+  const whole = isWholeUnit(unit);
+  const unitDiffers = !!commodity && !!unitId && commodity.unitId != null && unitId !== String(commodity.unitId);
+  const commodityRate = rateOverride ?? (unitDiffers ? null : rateOf(commodity));
   const byRate = commodityRate !== null;
   const rows = form.taggedBeneficiaries;
-  const states = new Map(rows.map((r) => [r.farmerId, quantityState(r, commodityRate)]));
+  const states = new Map(rows.map((r) => [r.farmerId, quantityState(r, commodityRate, whole)]));
 
   // Saved farmers load with their saved quantity, rate and adjustment.
   useEffect(() => {
@@ -760,7 +772,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
       ...f,
       taggedBeneficiaries: f.taggedBeneficiaries.map((r) => {
         if (!commodityRate || !r.saved || r.saved.adjusted || r.saved.rate === commodityRate) return r;
-        return { ...r, recompute: true, quantity: computeAllocation(commodityRate, r.currentFarmSize) };
+        return { ...r, recompute: true, quantity: computeAllocation(commodityRate, r.currentFarmSize, whole) };
       }),
     }));
     setRateNotice(null);
@@ -778,11 +790,43 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
     setForm((f) => ({
       ...f,
       taggedBeneficiaries: f.taggedBeneficiaries.map((r) => {
-        if (quantityState(r, commodityRate).state === "adjusted") return r;
-        const q = computeAllocation(newRate, r.currentFarmSize);
+        if (quantityState(r, commodityRate, whole).state === "adjusted") return r;
+        const q = computeAllocation(newRate, r.currentFarmSize, whole);
         return q === null ? r : { ...r, recompute: !!r.saved || r.recompute, quantity: q };
       }),
     }));
+  }
+
+  // Another unit for this distribution (e.g. Urea in bags instead of kg). The
+  // commodity's rate only applies in its own unit: in another one, every
+  // farmer's quantity starts over — set a rate in that unit ("Set rate") or
+  // enter the Total Quantity to split it equally.
+  function changeUnit(id) {
+    const next = units.find((u) => String(u.id) === String(id));
+    const backToCommodity = commodity && String(commodity.unitId) === String(id);
+    const nextRate = backToCommodity ? rateOf(commodity) : null;
+    const nextWhole = isWholeUnit(next?.name);
+    setRateOverride(null);
+    setRateNotice(null);
+    setForm((f) => ({
+      ...f,
+      unitId: backToCommodity ? "" : String(id),
+      quantity: nextRate ? f.quantity : "",
+      taggedBeneficiaries: f.taggedBeneficiaries.map((r) => ({
+        ...r,
+        saved: null,
+        recompute: true,
+        adjustment: undefined,
+        adjustmentReason: "",
+        quantity: nextRate ? computeAllocation(nextRate, r.currentFarmSize, nextWhole) ?? 0 : 0,
+      })),
+    }));
+    setTagNote({
+      tone: "info",
+      text: nextRate
+        ? `Quantities computed in ${next?.name}.`
+        : `Now in ${next?.name ?? "this unit"}: set the rate in ${next?.name ?? "this unit"} per hectare for this distribution (“Set rate”), or enter the Total Quantity to split it equally.`,
+    });
   }
 
   // Commodity picker: a commodity added, edited (rename / rate) or deleted.
@@ -833,7 +877,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
   // New rows: farm size × the commodity's rate, or (no rate) a share of the total.
   function newRowFor(farmer) {
     if (!byRate) return farmerRow(farmer, { duplicate: farmer.duplicate ?? null });
-    return farmerRow(farmer, { quantity: computeAllocation(commodityRate, farmer.farmSize) ?? 0, duplicate: farmer.duplicate ?? null });
+    return farmerRow(farmer, { quantity: computeAllocation(commodityRate, farmer.farmSize, whole) ?? 0, duplicate: farmer.duplicate ?? null });
   }
   function withNewRows(f, farmers) {
     const known = new Set(f.taggedBeneficiaries.map((r) => r.farmerId));
@@ -899,7 +943,9 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
   // makes them the total.
   function changeCommodity(id, nextCommodity = findCommodity(id)) {
     const next = nextCommodity;
+    // Another commodity: back to its own unit and rate.
     const nextRate = rateOf(next);
+    const nextWhole = isWholeUnit(next?.unit);
     setTagNote(null);
     setRateNotice(null);
     setRateOverride(null);
@@ -908,9 +954,10 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
         return {
           ...f,
           commodityId: id,
+          unitId: "",
           taggedBeneficiaries: f.taggedBeneficiaries.map((r) => {
-            const adjusted = quantityState(r, commodityRate).state === "adjusted";
-            return { ...r, saved: null, quantity: adjusted ? r.quantity : computeAllocation(nextRate, r.currentFarmSize) ?? r.quantity };
+            const adjusted = quantityState(r, commodityRate, whole).state === "adjusted";
+            return { ...r, saved: null, quantity: adjusted ? r.quantity : computeAllocation(nextRate, r.currentFarmSize, nextWhole) ?? r.quantity };
           }),
         };
       }
@@ -1178,6 +1225,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
             venue: form.venue,
             barangay: form.barangay,
             commodityId: form.commodityId,
+            unitId,
             quantity,
             allocationKg,
             itemId: primaryItem?.itemId ?? null,
@@ -1191,6 +1239,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
             barangay: form.barangay,
             beneficiaries: String(taggedBeneficiaries.length),
             commodityId: form.commodityId,
+            unitId,
             quantity,
             allocationKg,
             fundingSource: form.fundingSource,
@@ -1264,7 +1313,16 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                   setRateOverride(r);
                   applyRate(r);
                 }}
+                unit={unit}
+                unitDiffers={unitDiffers}
+                units={units}
+                onUnitAdded={addUnit}
               />
+            </div>
+            <div className="col-12 col-sm-5">
+              <label className="agri-form-label" htmlFor="distribution-unit">Unit</label>
+              <UnitSelect id="distribution-unit" units={units} value={unitId} currentName={unit} onChange={changeUnit} onUnitAdded={addUnit} disabled={saving || !commodity || units.length === 0} label="Unit for this distribution" />
+              <div className="agri-field-hint">{unitDiffers ? `${commodity.name} is usually in ${commodity.unit}; this distribution is in ${unit}.` : "The commodity's unit; choose another to give it in, e.g. bags instead of kg."}</div>
             </div>
             {editing && (
               <div className="col-12 col-sm-5">
@@ -1303,7 +1361,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                     {byRate
                       ? "Tag farmers below and each one's quantity is computed from their farm size."
                       : commodity
-                        ? `Split equally among the tagged farmers.${isKgUnit(unit) ? " Set the commodity's allocation per hectare (“Set rate” above) to compute it from farm size." : ""}`
+                        ? `Split equally among the tagged farmers. Set an allocation per hectare (“Set rate” above) to compute it from farm size.`
                         : ""}
                   </div>
                 </>
@@ -1314,7 +1372,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
           {rateNotice && (
             <div className="agri-warning-box" role="status" style={{ alignItems: "center" }}>
               <div style={{ flex: 1 }}>
-                {`${rateNotice.name}'s allocation changed from ${rateNotice.from.map((r) => r.toLocaleString()).join(" / ")} to ${formatRate(rateNotice.to)} since these quantities were saved. Recompute quantities?`}
+                {`${rateNotice.name}'s allocation changed from ${rateNotice.from.map((r) => r.toLocaleString()).join(" / ")} to ${formatRate(rateNotice.to, unit)} since these quantities were saved. Recompute quantities?`}
               </div>
               <button type="button" className="btn btn-sm btn-agri-primary" onClick={recomputeChangedRates}>Recompute</button>
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setRateNotice(null)}>Keep current</button>
@@ -1411,7 +1469,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                                   From Barangay {row.barangay}, not {formBarangay.name}: remove to save
                                 </span>
                               )}
-                              <div className="agri-beneficiary-meta agri-beneficiary-farm-inline">{formatHectares(size ?? row.currentFarmSize)}{rate ? ` · ${formatRate(rate)}` : ""}</div>
+                              <div className="agri-beneficiary-meta agri-beneficiary-farm-inline">{formatHectares(size ?? row.currentFarmSize)}{rate ? ` · ${formatRate(rate, unit)}` : ""}</div>
                               {alsoVia.length > 0 && <div className="agri-beneficiary-meta">Also: {alsoVia.join(", ")}</div>}
                               {row.duplicate && (
                                 <div className="agri-beneficiary-duplicate-warning">
@@ -1420,7 +1478,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                               )}
                             </td>
                             <td className="agri-col-farm text-end">{formatHectares(size ?? row.currentFarmSize)}</td>
-                            <td className="agri-col-farm text-end">{rate ? formatRate(rate) : "—"}</td>
+                            <td className="agri-col-farm text-end">{rate ? formatRate(rate, unit) : "—"}</td>
                             <td className="agri-beneficiary-qty-cell text-end">
                               {/* Read-only: a different quantity goes through Adjust quantity. */}
                               <span className="agri-beneficiary-qty-value" aria-label={`Quantity for ${fullName(row)} (${unit})`}>{formatQuantity(round2(row.quantity), unit)}</span>
@@ -1430,8 +1488,8 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                               </button>
                               {rate ? (
                                 <span className="agri-beneficiary-sub">
-                                  {describeCalculation(size, rate)}
-                                  {state === "adjusted" && computed !== null ? ` = ${formatKg(computed)}` : ""}
+                                  {describeCalculation(size, rate, unit)}
+                                  {state === "adjusted" && computed !== null ? ` = ${formatQuantity(computed, unit)}` : ""}
                                 </span>
                               ) : state === "saved" ? (
                                 <span className="agri-beneficiary-sub">as saved before</span>
@@ -1452,7 +1510,7 @@ function DistributionModal({ mode, distribution, commodities, barangays = [], on
                                   </span>
                                 ) : needsAdjustment(row, state) ? (
                                   <span className={`agri-adjust-note${reasonMissing ? " text-danger" : ""}`}>
-                                    {computed > 0 ? `Differs from the computed ${formatKg(computed)}.` : "No farm size on record."} Use Adjust to give a reason and a supporting document.
+                                    {computed > 0 ? `Differs from the computed ${formatQuantity(computed, unit)}.` : "No farm size on record."} Use Adjust to give a reason and a supporting document.
                                   </span>
                                 ) : (
                                   <span className="agri-adjust-note">Reason: {row.adjustmentReason || "—"} (adjusted before)</span>

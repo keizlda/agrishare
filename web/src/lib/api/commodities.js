@@ -7,7 +7,7 @@ import { dbStatusToLabel, labelToDbStatus } from "../status.js";
 // checks the rate, stamps who changed it and logs the change; only the MAO
 // Admin can write (RLS "commodities: MAO writes").
 const SELECT = `
-  commodity_id, name, category, unit, status, created_at, deleted_at,
+  commodity_id, name, category, unit, unit_id, units ( name, whole_numbers ), status, created_at, deleted_at,
   allocation_per_hectare, rate_updated_at, rate_updater:profiles!rate_updated_by ( full_name ),
   farmer_type_id, farmer_type:farmer_types ( name )
 `;
@@ -27,7 +27,10 @@ function mapCommodity(row) {
     id: row.commodity_id,
     name: row.name,
     category: row.category,
-    unit: row.unit,
+    // The commodity's unit (Units list): its id, name and whole-numbers rule.
+    unitId: row.unit_id ?? null,
+    unit: row.units?.name ?? row.unit,
+    wholeOnly: !!row.units?.whole_numbers,
     status: dbStatusToLabel(row.status),
     dateAdded: row.created_at,
     deletedAt: row.deleted_at,
@@ -59,17 +62,18 @@ export async function listCommodities({ includeDeleted = false } = {}) {
 
 const rateValue = (rate) => (rate === "" || rate == null ? null : Number(rate));
 
-// Adds a commodity (always measured in kg) or edits one. `rate` is kg per
-// hectare, or "" / null for "not given by hectare". Commodities are either
+// Adds or edits a commodity. `unitId`: its unit (Units list); `rate` is per
+// hectare in that unit, or "" / null for "not given by hectare". Commodities are either
 // available or deleted (soft delete); the Active / Inactive status is no
 // longer set from the app.
-export async function saveCommodity(commodityId, { name, category, rate, status, farmerTypeId }) {
+export async function saveCommodity(commodityId, { name, category, rate, status, farmerTypeId, unitId }) {
   const row = { name: name.trim(), category, allocation_per_hectare: rateValue(rate) };
+  if (unitId) row.unit_id = Number(unitId);
   if (farmerTypeId !== undefined) row.farmer_type_id = farmerTypeId === "" || farmerTypeId == null ? null : Number(farmerTypeId);
   if (status) row.status = labelToDbStatus(status);
   const query = commodityId
     ? supabase.from("commodities").update(row).eq("commodity_id", commodityId)
-    : supabase.from("commodities").insert({ ...row, unit: "kg", status: row.status ?? "active" });
+    : supabase.from("commodities").insert({ ...row, status: row.status ?? "active" });
   const { data, error } = await query.select(SELECT).maybeSingle();
   if (error) {
     if (error.code === "23505") throw new Error("A commodity with this name already exists.");

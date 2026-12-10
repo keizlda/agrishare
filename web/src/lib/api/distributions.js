@@ -6,7 +6,7 @@ import { farmSummary } from "./farmers.js";
 const SELECT = `
   event_id, program_name, event_date, venue, barangay, barangay_id, funding_source, status, completed_at, remarks, beneficiaries_count, allocation_kg,
   created_at, updated_at, creator:profiles!distribution_events_created_by_fkey ( full_name ), editor:profiles!distribution_events_updated_by_fkey ( full_name ),
-  distribution_event_items ( event_item_id, commodity_id, quantity_allocated, commodities ( name, category, unit ) )
+  distribution_event_items ( event_item_id, commodity_id, quantity_allocated, unit_id, units ( name ), commodities ( name, category, unit ) )
 `;
 
 const numberOrNull = (v) => (v === null || v === undefined ? null : Number(v));
@@ -17,7 +17,10 @@ function mapDistribution(row, summary) {
     commodityId: i.commodity_id,
     name: i.commodities?.name ?? "",
     quantity: Number(i.quantity_allocated),
-    unit: i.commodities?.unit ?? "kg",
+    // The unit this distribution was given in (e.g. Urea in bags), else the
+    // commodity's.
+    unitId: i.unit_id ?? null,
+    unit: i.units?.name ?? i.commodities?.unit ?? "kg",
   }));
   const taggedCount = summary?.tagged_count ?? 0;
   return {
@@ -85,7 +88,7 @@ export async function getDistribution(eventId) {
 const BENEFICIARY_SELECT = `
   claim_id, farmer_id, commodity_id, quantity_received, duplicate_override_reason, farm_size_hectares, quantity_adjusted, adjustment_reason,
   rate_kg_per_ha,
-  commodities ( unit ),
+  unit_id, units ( name ), commodities ( unit ),
   farmers ( rsbsa_no, first_name, surname, status, deleted_at, addresses ( barangay, street ),
     farm_parcels ( parcel_id, barangay_id, farm_size_hectares, crops ( crop_type ) ), profiles!profile_id ( avatar_url ) ),
   distribution_events ( barangay_id )
@@ -117,8 +120,8 @@ function mapBeneficiary(row) {
     avatarUrl: row.farmers?.profiles?.avatar_url ?? null,
     farmerDeleted: !!row.farmers?.deleted_at,
     quantity: Number(row.quantity_received),
-    unit: row.commodities?.unit ?? "kg",
-    // The kg/ha rate this row was saved with (a later change to the
+    unit: row.units?.name ?? row.commodities?.unit ?? "kg",
+    // The per-hectare rate (in the row's unit) this row was saved with (a later change to the
     // commodity's rate never alters it).
     rate: numberOrNull(row.rate_kg_per_ha),
     adjusted: !!row.quantity_adjusted,
@@ -137,7 +140,7 @@ export async function listDistributionBeneficiaries(eventId) {
 // tagged in, newest first.
 const FARMER_HISTORY_SELECT = `
   claim_id, quantity_received,
-  commodities ( name, unit ),
+  units ( name ), commodities ( name, unit ),
   distribution_events ( event_id, event_date, program_name, status, is_deleted )
 `;
 
@@ -153,7 +156,7 @@ export async function listFarmerDistributionHistory(farmerId) {
       program: row.distribution_events.program_name ?? "",
       status: dbStatusToLabel(row.distribution_events.status ?? "ongoing"),
       commodity: row.commodities?.name ?? "",
-      unit: row.commodities?.unit ?? "kg",
+      unit: row.units?.name ?? row.commodities?.unit ?? "kg",
       quantity: Number(row.quantity_received),
     }))
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || String(b.eventId).localeCompare(String(a.eventId)));
@@ -166,7 +169,7 @@ export async function listFarmerDistributionHistory(farmerId) {
 const PRINT_BENEFICIARY_SELECT = `
   claim_id, farmer_id, quantity_received, farm_size_hectares,
   farmers ( rsbsa_no, first_name, middle_name, surname, extension_name, sex, farm_parcels ( farm_size_hectares ) ),
-  commodities ( name, unit )
+  units ( name ), commodities ( name, unit )
 `;
 
 // "Caburnay, Analyn T." — the initial (and suffix) stay on the first name's
@@ -191,7 +194,7 @@ export async function listPrintBeneficiaries(eventId) {
       rsbsaNo: row.farmers?.rsbsa_no ?? "",
       sex: row.farmers?.sex === "male" ? "M" : row.farmers?.sex === "female" ? "F" : "",
       commodity: row.commodities?.name ?? "",
-      unit: row.commodities?.unit ?? "kg",
+      unit: row.units?.name ?? row.commodities?.unit ?? "kg",
       farmSize: row.farm_size_hectares != null ? Number(row.farm_size_hectares) : farmSummary(row.farmers?.farm_parcels).farmSize,
       quantity: Number(row.quantity_received),
     }))
@@ -207,7 +210,7 @@ export async function listPrintBeneficiaries(eventId) {
 const BENEFICIARY_REPORT_SELECT = `
   claim_id, farmer_id, event_id, quantity_received, farm_size_hectares,
   farmers ( rsbsa_no, first_name, surname, addresses ( barangay ), farm_parcels ( farm_size_hectares ) ),
-  commodities ( name, unit ),
+  units ( name ), commodities ( name, unit ),
   distribution_events ( event_id, event_date, program_name, status, completed_at, is_deleted )
 `;
 
@@ -225,7 +228,7 @@ function mapBeneficiaryReportRow(row) {
     rsbsaNo: row.farmers?.rsbsa_no ?? "",
     barangay: row.farmers?.addresses?.[0]?.barangay ?? "",
     commodity: row.commodities?.name ?? "",
-    unit: row.commodities?.unit ?? "kg",
+    unit: row.units?.name ?? row.commodities?.unit ?? "kg",
     farmSize: row.farm_size_hectares != null ? Number(row.farm_size_hectares) : farmSummary(row.farmers?.farm_parcels).farmSize,
     quantity: Number(row.quantity_received),
     eventDate: event?.event_date,
@@ -375,7 +378,7 @@ async function readDistribution(eventId) {
   return mapDistribution(data, summaries.get(eventId));
 }
 
-export async function createDistribution({ program, venue, barangay, beneficiaries, commodityId, quantity, allocationKg = null, fundingSource, status, taggedBeneficiaries = [] }) {
+export async function createDistribution({ program, venue, barangay, beneficiaries, commodityId, unitId = null, quantity, allocationKg = null, fundingSource, status, taggedBeneficiaries = [] }) {
   const { data: eventId, error } = await supabase.rpc("save_distribution", {
     p_event_id: null,
     p_event: {
@@ -387,6 +390,8 @@ export async function createDistribution({ program, venue, barangay, beneficiari
       event_date: todayIso(),
       beneficiaries_count: Number(beneficiaries) || 0,
       allocation_kg: allocationKg,
+      // The unit it's given in (default: the commodity's).
+      ...(unitId ? { unit_id: Number(unitId) } : {}),
     },
     p_item_id: null,
     p_commodity_id: idOf(commodityId),
@@ -406,7 +411,7 @@ export async function createDistribution({ program, venue, barangay, beneficiari
 // save_distribution only lets the MAO Admin do this. `status` is only
 // passed when the admin changed it, so status_updated_by/at stay accurate.
 // With no farmers tagged, the recorded beneficiary count is left as it was.
-export async function updateDistribution(eventId, { date, program, venue, barangay, fundingSource, status, commodityId, quantity, allocationKg = null, itemId, taggedBeneficiaries = [] }) {
+export async function updateDistribution(eventId, { date, program, venue, barangay, fundingSource, status, commodityId, unitId = null, quantity, allocationKg = null, itemId, taggedBeneficiaries = [] }) {
   const { error } = await supabase.rpc("save_distribution", {
     p_event_id: eventId,
     p_event: {
@@ -416,6 +421,7 @@ export async function updateDistribution(eventId, { date, program, venue, barang
       funding_source: fundingSource || null,
       event_date: date,
       allocation_kg: allocationKg,
+      ...(unitId ? { unit_id: Number(unitId) } : {}),
       ...(status ? { status: labelToDbStatus(status) } : {}),
     },
     p_item_id: itemId ?? null,

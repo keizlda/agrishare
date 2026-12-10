@@ -5,7 +5,7 @@ import { getDistribution, listPrintBeneficiaries } from "../lib/api/distribution
 import { friendlyError } from "../lib/friendlyError.js";
 import { acknowledgementLabel, dateReceived } from "../lib/distributionStatus.js";
 import { formatDate, formatDateLong } from "../lib/dates.js";
-import { formatKg } from "../lib/allocation.js";
+import { formatQuantity } from "../lib/quantity.js";
 
 const STATUS_DOT = {
   Ongoing: "#f08c00",
@@ -62,7 +62,7 @@ export default function PrintDistribution() {
             }
           />
           <KV label="Total Beneficiaries" value={`${d.beneficiaries} farmers`} />
-          {d.allocationKg != null && <KV label="Allocation Used" value={`${formatKg(totalQty)} of ${formatKg(d.allocationKg)}`} />}
+          {d.allocationKg != null && <KV label="Allocation Used" value={`${formatQuantity(totalQty, d.items[0]?.unit)} of ${formatQuantity(d.allocationKg, d.items[0]?.unit)}`} />}
         </div>
       </div>
 

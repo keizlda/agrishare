@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, KeyRound, Landmark, MapPin, Save, ShieldCheck, SlidersHorizontal, Sprout, UserCog, Users } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Landmark, MapPin, Ruler, Save, ShieldCheck, SlidersHorizontal, Sprout, UserCog, Users } from "lucide-react";
 import Toast from "../components/ui/Toast.jsx";
 import ListPanel from "../components/settings/ListPanel.jsx";
 import { LIST_PANELS } from "../components/settings/listPanels.js";
@@ -26,6 +26,7 @@ const MENU = [
       { key: "sitios", label: "Sitios / Puroks", icon: MapPin },
       { key: "associations", label: "Farmers' Associations", icon: Users },
       { key: "types", label: "Types of Farmer", icon: Sprout },
+      { key: "units", label: "Units", icon: Ruler },
     ],
   },
   {
@@ -36,7 +37,7 @@ const MENU = [
     ],
   },
 ];
-const LIST_KEYS = ["barangays", "sitios", "associations", "types"];
+const LIST_KEYS = ["barangays", "sitios", "associations", "types", "units"];
 
 function sectionFrom(params) {
   const tab = params.get("tab");
@@ -84,7 +85,7 @@ export default function Settings() {
   return <MaoSettings />;
 }
 
-const NO_USAGE = { sitios: {}, associations: {}, farmerTypes: {}, barangays: {}, crops: {} };
+const NO_USAGE = { sitios: {}, associations: {}, farmerTypes: {}, barangays: {}, crops: {}, units: {} };
 
 // Left: the grouped menu with counts (stacked above the content on phones).
 // Right: one list or account table at a time, or the General settings.
@@ -142,6 +143,7 @@ function MaoSettings() {
     sitios: lists?.sitios.length,
     associations: lists?.associations.length,
     types: lists?.farmerTypes.length,
+    units: lists?.units?.length,
     fa: fa?.length,
     mao: mao?.length,
   };

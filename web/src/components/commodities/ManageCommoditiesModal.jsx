@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Check, Pencil, Trash2, X } from "lucide-react";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
-import { RateInput } from "./CommodityFields.jsx";
-import { isKg, validateCommodity } from "../../lib/commodityRules.js";
+import { RateInput, UnitSelect } from "./CommodityFields.jsx";
+import { validateCommodity } from "../../lib/commodityRules.js";
 import { categoryOption, deleteCommodity, saveCommodity } from "../../lib/api/commodities.js";
 import { formatRate } from "../../lib/allocation.js";
 import { listEntries } from "../../lib/api/lists.js";
@@ -14,8 +14,8 @@ import { useEscapeToClose } from "../../hooks/useEscapeToClose.js";
 // rename, edit the rate or type of farmer, or delete.
 // Deleting is a soft delete: records that used the commodity keep showing
 // it, but it's no longer offered for new distributions.
-export default function ManageCommoditiesModal({ commodities, onClose, onUpdated, onDeleted }) {
-  const [editing, setEditing] = useState(null); // { id, name, rate, farmerTypeId }
+export default function ManageCommoditiesModal({ commodities, units = [], onUnitAdded, onClose, onUpdated, onDeleted }) {
+  const [editing, setEditing] = useState(null); // { id, name, rate, farmerTypeId, unitId }
   const [farmerTypes, setFarmerTypes] = useState([]);
   useEffect(() => {
     listEntries("farmerTypes").then(setFarmerTypes).catch(() => {});
@@ -30,18 +30,19 @@ export default function ManageCommoditiesModal({ commodities, onClose, onUpdated
   const list = [...commodities].sort((a, b) => a.name.localeCompare(b.name));
 
   function start(c) {
-    setEditing({ id: c.id, name: c.name, rate: c.rate == null ? "" : String(c.rate), farmerTypeId: c.farmerTypeId == null ? "" : String(c.farmerTypeId) });
+    setEditing({ id: c.id, name: c.name, rate: c.rate == null ? "" : String(c.rate), farmerTypeId: c.farmerTypeId == null ? "" : String(c.farmerTypeId), unitId: c.unitId == null ? "" : String(c.unitId) });
     setErrors({});
     setMessage(null);
   }
 
   async function save(c) {
-    const found = validateCommodity({ name: editing.name, rate: editing.rate }, commodities.filter((x) => x.id !== c.id), c.unit);
+    const unitName = units.find((u) => String(u.id) === String(editing.unitId))?.name ?? c.unit;
+    const found = validateCommodity({ name: editing.name, rate: editing.rate }, commodities.filter((x) => x.id !== c.id), unitName);
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      const saved = await saveCommodity(c.id, { name: editing.name.trim().replace(/\s+/g, " "), category: c.category, rate: isKg(c.unit) ? editing.rate.trim() : "", farmerTypeId: editing.farmerTypeId });
+      const saved = await saveCommodity(c.id, { name: editing.name.trim().replace(/\s+/g, " "), category: c.category, rate: editing.rate.trim(), farmerTypeId: editing.farmerTypeId, unitId: editing.unitId });
       onUpdated(saved);
       setEditing(null);
       setMessage({ tone: "success", text: `${saved.name} saved.` });
@@ -88,7 +89,7 @@ export default function ManageCommoditiesModal({ commodities, onClose, onUpdated
           <div className="agri-table-wrap agri-manage-commodities">
             <table className="agri-table">
               <thead>
-                <tr><th>Name</th><th>Category</th><th>Rate</th><th>Type of Farmer</th><th className="text-end" aria-label="Actions" /></tr>
+                <tr><th>Name</th><th>Category</th><th>Unit</th><th>Rate</th><th>Type of Farmer</th><th className="text-end" aria-label="Actions" /></tr>
               </thead>
               <tbody>
                 {list.map((c) => {
@@ -107,15 +108,20 @@ export default function ManageCommoditiesModal({ commodities, onClose, onUpdated
                       </td>
                       <td>{categoryOption(c.category)}</td>
                       <td>
-                        {on && isKg(c.unit) ? (
+                        {on ? (
+                          <UnitSelect id={`manage-unit-${c.id}`} units={units} value={editing.unitId} onChange={(v) => setEditing((x) => ({ ...x, unitId: v }))} onUnitAdded={onUnitAdded} disabled={busy} small label={`Unit of ${c.name}`} />
+                        ) : (
+                          c.unit
+                        )}
+                      </td>
+                      <td>
+                        {on ? (
                           <>
-                            <RateInput id={`manage-rate-${c.id}`} value={editing.rate} onChange={(v) => setEditing((x) => ({ ...x, rate: v }))} invalid={!!errors.rate} disabled={busy} small label={`Rate of ${c.name}`} />
+                            <RateInput id={`manage-rate-${c.id}`} unit={units.find((u) => String(u.id) === String(editing.unitId))?.name ?? c.unit} value={editing.rate} onChange={(v) => setEditing((x) => ({ ...x, rate: v }))} invalid={!!errors.rate} disabled={busy} small label={`Rate of ${c.name}`} />
                             {errors.rate && <div className="invalid-feedback d-block">{errors.rate}</div>}
                           </>
-                        ) : isKg(c.unit) ? (
-                          formatRate(c.rate)
                         ) : (
-                          <span className="agri-muted">— ({c.unit})</span>
+                          formatRate(c.rate, c.unit)
                         )}
                       </td>
                       <td>
@@ -145,7 +151,7 @@ export default function ManageCommoditiesModal({ commodities, onClose, onUpdated
                   );
                 })}
                 {list.length === 0 && (
-                  <tr><td colSpan={5} className="agri-muted text-center py-3">No commodities yet. Add one with “+ Add new commodity”.</td></tr>
+                  <tr><td colSpan={6} className="agri-muted text-center py-3">No commodities yet. Add one with “+ Add new commodity”.</td></tr>
                 )}
               </tbody>
             </table>

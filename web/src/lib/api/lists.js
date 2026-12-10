@@ -1,4 +1,5 @@
 import { supabase } from "../supabaseClient.js";
+import { registerUnits } from "../quantity.js";
 
 // Managed lists (see migrations 20261124000300 and 20261124000500):
 // sitios/puroks, farmers' associations, crops and barangays. Everyone signed
@@ -12,6 +13,9 @@ export const LISTS = {
   crops: { table: "crop_types", title: "Crops", noun: "commodity/crop", addLabel: "Add new crop", placeholder: "Select commodity" },
   farmerTypes: { table: "farmer_types", title: "Types of Farmer", noun: "type of farmer", addLabel: "Add new type of farmer", placeholder: "Select type of farmer" },
   barangays: { table: "barangays", title: "Barangays", noun: "barangay", addLabel: "Add new barangay", placeholder: "Select barangay" },
+  // Units for commodities and distributions (kg, bags, pieces…), each with a
+  // "whole numbers only" switch.
+  units: { table: "units", title: "Units", noun: "unit", addLabel: "Add new unit", placeholder: "Select unit" },
 };
 const KINDS = Object.keys(LISTS);
 
@@ -23,6 +27,7 @@ const SELECT = {
   crop_types: "id, name, is_active, created_at",
   farmer_types: "id, name, examples, sort_order, is_active, created_at",
   barangays: "id, name, is_active, created_at, former_names, center_lat, center_lng",
+  units: "id, name, is_active, created_at, whole_numbers",
 };
 const mapEntry = (row) => ({
   id: row.id,
@@ -34,6 +39,7 @@ const mapEntry = (row) => ({
   center: row.center_lat != null && row.center_lng != null ? { lat: Number(row.center_lat), lng: Number(row.center_lng) } : null,
   examples: row.examples ?? "",
   sortOrder: row.sort_order ?? 0,
+  wholeNumbers: !!row.whole_numbers,
 });
 
 // Types of farmer keep the MAO's order (Rice farmer first); the others go
@@ -64,7 +70,10 @@ async function loadEntries(kind) {
   for (const col of ORDER[table] ?? ["name"]) query = query.order(col);
   const { data, error } = await query;
   if (error) throw error;
-  return data.map(mapEntry);
+  const entries = data.map(mapEntry);
+  // Whole-numbers-only units are known everywhere quantities are checked.
+  if (table === "units") registerUnits(entries);
+  return entries;
 }
 
 // All the lists at once: { sitios, associations, crops, barangays, farmerTypes }.
@@ -110,6 +119,7 @@ const USE_LABELS = [
   ["distributions", "distribution", "distributions"],
   ["posts", "post", "posts"],
   ["presidents", "Farmers' Association President", "Farmers' Association Presidents"],
+  ["commodities", "commodity", "commodities"],
 ];
 export function usesText(uses) {
   const parts = USE_LABELS.filter(([k]) => Number(uses?.[k]) > 0).map(([k, one, many]) => `${uses[k]} ${Number(uses[k]) === 1 ? one : many}`);

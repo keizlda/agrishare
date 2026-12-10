@@ -3,7 +3,7 @@ import { dbStatusToLabel } from "../status";
 
 const SELECT = `
   event_id, program_name, event_date, venue, status, beneficiaries_count,
-  distribution_event_items ( quantity_allocated, commodities ( name, unit ) )
+  distribution_event_items ( quantity_allocated, units ( name ), commodities ( name, unit ) )
 `;
 
 // Farmers see the barangay-wide activity feed (all events), not just their
@@ -20,7 +20,8 @@ function mapDistribution(row) {
     venue: row.venue ?? "",
     item: items[0]?.commodities?.name ?? "",
     quantity: totalQty,
-    unit: items[0]?.commodities?.unit ?? "kg",
+    // The unit the distribution was given in (e.g. bags), else the commodity's.
+    unit: items[0]?.units?.name ?? items[0]?.commodities?.unit ?? "kg",
     farmersReceived: row.beneficiaries_count,
     status: dbStatusToLabel(row.status),
   };
@@ -41,7 +42,7 @@ export async function listDistributions() {
 // acknowledgement field is read here.
 const MY_CLAIM_SELECT = `
   claim_id, quantity_received,
-  commodities ( name, unit ),
+  units ( name ), commodities ( name, unit ),
   distribution_events ( event_id, program_name, event_date, venue, status, funding_source, is_deleted )
 `;
 
@@ -57,7 +58,7 @@ function mapMyDistribution(row) {
     fundingSource: event.funding_source ?? "",
     item: row.commodities?.name ?? "",
     quantity: Number(row.quantity_received),
-    unit: row.commodities?.unit ?? "kg",
+    unit: row.units?.name ?? row.commodities?.unit ?? "kg",
   };
 }
 

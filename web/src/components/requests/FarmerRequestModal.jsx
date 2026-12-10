@@ -8,7 +8,7 @@ import { listCommodities } from "../../lib/api/commodities.js";
 import { fileRequestForFarmer, findOpenRequests } from "../../lib/api/requests.js";
 import { computeAllocation, formatHectares, formatRate } from "../../lib/allocation.js";
 import { formatDate } from "../../lib/dates.js";
-import { formatQuantity, isSplitQuantity } from "../../lib/quantity.js";
+import { formatQuantity, isSplitQuantity, isWholeUnit } from "../../lib/quantity.js";
 import { friendlyError } from "../../lib/friendlyError.js";
 
 // Same limits as the farmer's own request form (mobile).
@@ -79,9 +79,10 @@ export default function FarmerRequestModal({ onClose, onSaved }) {
   }, [query, farmer]);
 
   const commodity = commodities.find((c) => String(c.id) === String(commodityId)) ?? null;
-  // One rate per commodity: suggested = farm size × the commodity's kg/ha rate.
-  const rate = commodity && commodity.unit === "kg" && commodity.rate > 0 ? commodity.rate : null;
-  const suggested = farmer && rate && farmer.farmSize > 0 ? computeAllocation(rate, farmer.farmSize) : null;
+  // One rate per commodity: suggested = farm size × the commodity's rate per
+  // hectare, in its unit (whole numbers for bags, pieces…).
+  const rate = commodity && commodity.rate > 0 ? commodity.rate : null;
+  const suggested = farmer && rate && farmer.farmSize > 0 ? computeAllocation(rate, farmer.farmSize, isWholeUnit(commodity.unit)) : null;
 
   // Picking a farmer chooses a commodity for their type of farmer (Corn
   // Seeds for a Corn farmer) when no commodity is chosen yet.
@@ -219,7 +220,7 @@ export default function FarmerRequestModal({ onClose, onSaved }) {
           <label className="agri-form-label" htmlFor="file-commodity" style={{ marginTop: 14 }}>Commodity <span style={{ color: "var(--agri-red)" }}>*</span></label>
           <select id="file-commodity" className="form-select" value={commodityId} onChange={(e) => setCommodityId(e.target.value)} disabled={saving}>
             <option value="">Choose a commodity</option>
-            {commodities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.rate > 0 && c.unit === "kg" ? ` (${formatRate(c.rate)})` : ""}</option>)}
+            {commodities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.rate > 0 ? ` (${formatRate(c.rate, c.unit)})` : ` (${c.unit})`}</option>)}
           </select>
           {openRequests.length > 0 && (
             <div className="agri-warning-box" role="status">
@@ -247,7 +248,7 @@ export default function FarmerRequestModal({ onClose, onSaved }) {
           <div className="agri-field-hint">
             {suggested !== null ? (
               <>
-                Suggested for {formatHectares(farmer.farmSize)} × {formatRate(rate)}: {formatQuantity(suggested, unit)}
+                Suggested for {formatHectares(farmer.farmSize)} × {formatRate(rate, unit)}: {formatQuantity(suggested, unit)}
                 {quantityEdited && Number(quantity) !== suggested && (
                   <button type="button" className="agri-link-btn" onClick={() => setQuantityEdited(false)}>Use {formatQuantity(suggested, unit)}</button>
                 )}

@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Plus, Search, Settings2 } from "lucide-react";
 import ManageCommoditiesModal from "./ManageCommoditiesModal.jsx";
-import { CategorySelect, RateInput } from "./CommodityFields.jsx";
-import { RATE_HINT, isKg, rateProblem, validateCommodity } from "../../lib/commodityRules.js";
+import { CategorySelect, RateInput, UnitSelect } from "./CommodityFields.jsx";
+import { RATE_HINT, rateProblem, validateCommodity } from "../../lib/commodityRules.js";
 import { saveCommodity } from "../../lib/api/commodities.js";
 import { formatRate } from "../../lib/allocation.js";
 import { friendlyError } from "../../lib/friendlyError.js";
 
 const PANEL_MAX = 280;
-const label = (c) => (c.rate > 0 && isKg(c.unit) ? `${c.name} · ${formatRate(c.rate)}` : c.name);
+const label = (c) => (c.rate > 0 ? `${c.name} · ${formatRate(c.rate, c.unit)}` : `${c.name} (${c.unit})`);
 
 // The distribution form's Commodity field: a searchable dropdown ("Rice
 // Seeds – Hybrid · 15 kg/ha"); its last option, "+ Add new commodity", opens
@@ -19,7 +19,9 @@ const label = (c) => (c.rate > 0 && isKg(c.unit) ? `${c.name} · ${formatRate(c.
 // Only the MAO Admin can add, edit or delete commodities (RLS does too).
 //
 // rate: the rate this distribution uses (the commodity's, or one chosen for
-// this distribution only — `overridden`).
+// this distribution only — `overridden`), per hectare in `unit` (the
+// distribution's unit). unitDiffers: the distribution is given in another
+// unit than the commodity's, so a rate is for this distribution only.
 export default function CommodityPicker({
   id,
   commodities,
@@ -34,6 +36,10 @@ export default function CommodityPicker({
   onUpdated,
   onDeleted,
   onRateForThis,
+  unit = null,
+  unitDiffers = false,
+  units = [],
+  onUnitAdded,
 }) {
   const selected = commodities.find((c) => String(c.id) === String(value)) ?? null;
   const [open, setOpen] = useState(false);
@@ -107,7 +113,7 @@ export default function CommodityPicker({
   function choose(item) {
     setOpen(false);
     if (item.add) {
-      setAdding({ name: query.trim(), category: "", rate: "" });
+      setAdding({ name: query.trim(), category: "", rate: "", unitId: String(units.find((u) => u.name === "kg")?.id ?? "") });
       setAddErrors({});
       setFormError("");
       return;
@@ -135,13 +141,15 @@ export default function CommodityPicker({
   }
 
   async function saveNew() {
-    const errors = validateCommodity(adding, allCommodities);
+    const addUnit = units.find((u) => String(u.id) === String(adding.unitId))?.name ?? "kg";
+    const errors = validateCommodity(adding, allCommodities, addUnit);
+    if (!adding.unitId) errors.unit = "Choose the unit.";
     setAddErrors(errors);
     if (Object.keys(errors).length) return;
     setBusy(true);
     setFormError("");
     try {
-      const saved = await saveCommodity(null, { name: adding.name.trim().replace(/\s+/g, " "), category: adding.category, rate: adding.rate.trim() });
+      const saved = await saveCommodity(null, { name: adding.name.trim().replace(/\s+/g, " "), category: adding.category, rate: adding.rate.trim(), unitId: adding.unitId });
       setAdding(null);
       onAdded(saved);
     } catch (err) {
@@ -160,11 +168,17 @@ export default function CommodityPicker({
 
   function checkRate() {
     const text = editingRate.trim();
-    const problem = !text ? "Enter the kg per hectare." : rateProblem(text, selected?.unit);
+    const rateUnit = unit ?? selected?.unit;
+    const problem = !text ? `Enter the ${rateUnit} per hectare.` : rateProblem(text, rateUnit);
     setRateError(problem);
     if (problem) return;
     if (Number(text) === Number(rate) && !overridden) {
       setEditingRate(null);
+      return;
+    }
+    // Another unit than the commodity's: the rate is for this distribution only.
+    if (unitDiffers) {
+      applyRate(false);
       return;
     }
     setAskScope(true);
@@ -194,7 +208,8 @@ export default function CommodityPicker({
     }
   }
 
-  const canRate = canManage && selected && isKg(selected.unit);
+  const canRate = canManage && selected;
+  const rateUnit = unit ?? selected?.unit ?? "kg";
 
   return (
     <div className="agri-combo-wrap">
@@ -211,7 +226,7 @@ export default function CommodityPicker({
         {selected ? (
           <span className="agri-combo-value">
             {selected.name}
-            {selected.rate > 0 && isKg(selected.unit) && <span className="agri-combo-rate"> · {formatRate(selected.rate)}</span>}
+            {selected.rate > 0 ? <span className="agri-combo-rate"> · {formatRate(selected.rate, selected.unit)}</span> : <span className="agri-combo-rate"> ({selected.unit})</span>}
           </span>
         ) : (
           <span className="agri-muted">{commodities.length ? "Choose a commodity" : "No commodities yet"}</span>
@@ -264,8 +279,13 @@ export default function CommodityPicker({
               {addErrors.category && <div className="invalid-feedback d-block">{addErrors.category}</div>}
             </div>
             <div className="col-12 col-sm-6">
-              <label className="agri-form-label" htmlFor={`${id}-new-rate`}>Allocation (kg per hectare)</label>
-              <RateInput id={`${id}-new-rate`} value={adding.rate} onChange={(v) => setAdding((a) => ({ ...a, rate: v }))} invalid={!!addErrors.rate} disabled={busy} small />
+              <label className="agri-form-label" htmlFor={`${id}-new-unit`}>Unit <span style={{ color: "var(--agri-red)" }}>*</span></label>
+              <UnitSelect id={`${id}-new-unit`} units={units} value={adding.unitId} onChange={(v) => setAdding((a) => ({ ...a, unitId: v }))} onUnitAdded={onUnitAdded} invalid={!!addErrors.unit} disabled={busy} small />
+              {addErrors.unit && <div className="invalid-feedback d-block">{addErrors.unit}</div>}
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="agri-form-label" htmlFor={`${id}-new-rate`}>Allocation ({units.find((u) => String(u.id) === String(adding.unitId))?.name ?? "kg"} per hectare)</label>
+              <RateInput id={`${id}-new-rate`} unit={units.find((u) => String(u.id) === String(adding.unitId))?.name ?? "kg"} value={adding.rate} onChange={(v) => setAdding((a) => ({ ...a, rate: v }))} invalid={!!addErrors.rate} disabled={busy} small />
               {addErrors.rate && <div className="invalid-feedback d-block">{addErrors.rate}</div>}
             </div>
           </div>
@@ -289,7 +309,7 @@ export default function CommodityPicker({
           ) : (
             <>
               <div className="agri-combo-rate-row">
-                <RateInput id={`${id}-rate`} value={editingRate} onChange={(v) => { setEditingRate(v); setRateError(""); }} invalid={!!rateError} small autoFocus label="Allocation in kg per hectare" />
+                <RateInput id={`${id}-rate`} unit={rateUnit} value={editingRate} onChange={(v) => { setEditingRate(v); setRateError(""); }} invalid={!!rateError} small autoFocus label={`Allocation in ${rateUnit} per hectare`} />
                 <button type="button" className="btn btn-sm btn-agri-primary" onClick={checkRate}>Save</button>
                 <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setEditingRate(null)}>Cancel</button>
               </div>
@@ -300,7 +320,7 @@ export default function CommodityPicker({
       ) : (
         <div className="agri-combo-meta">
           <span>
-            {selected ? (rate > 0 ? <>Allocation {formatRate(rate)}{overridden && <span className="agri-combo-override"> (this distribution only)</span>}</> : "No allocation per hectare") : ""}
+            {selected ? (rate > 0 ? <>Allocation {formatRate(rate, rateUnit)}{overridden && <span className="agri-combo-override"> (this distribution only)</span>}</> : unitDiffers ? `No rate in ${rateUnit} for this distribution (equal split)` : "No allocation per hectare") : ""}
             {canRate && (
               <button type="button" className="agri-link-btn" onClick={startRateEdit} disabled={disabled}>{rate > 0 ? "Edit rate" : "Set rate"}</button>
             )}
@@ -316,6 +336,8 @@ export default function CommodityPicker({
       {managing && (
         <ManageCommoditiesModal
           commodities={allCommodities}
+          units={units}
+          onUnitAdded={onUnitAdded}
           onClose={() => setManaging(false)}
           onUpdated={onUpdated}
           onDeleted={onDeleted}

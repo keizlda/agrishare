@@ -23,6 +23,7 @@ const PLACEHOLDERS = {
   associations: "e.g. Bulanit Farmers Association",
   farmerTypes: "e.g. Bee farmer",
   barangays: "e.g. Poblacion",
+  units: "e.g. bundles",
 };
 
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -86,7 +87,7 @@ export default function ListPanel({ panel, entries, barangays, usage, onChanged,
             <tr>
               <th>Name</th>
               {perBarangay && <th>Barangay</th>}
-              <th className="text-end">Farmers</th>
+              <th className="text-end">{panel.countLabel ?? "Farmers"}</th>
               <th aria-label="Actions" />
             </tr>
           </thead>
@@ -97,7 +98,7 @@ export default function ListPanel({ panel, entries, barangays, usage, onChanged,
             )}
             {pageItems.map((entry) => {
               const uses = usage?.[entry.id] ?? 0;
-              const sub = kind === "farmerTypes" ? entry.examples : kind === "barangays" && entry.formerNames?.length ? `Formerly ${entry.formerNames.join(", ")}` : "";
+              const sub = kind === "farmerTypes" ? entry.examples : kind === "barangays" && entry.formerNames?.length ? `Formerly ${entry.formerNames.join(", ")}` : kind === "units" ? (entry.wholeNumbers ? "Whole numbers only" : "Decimals allowed") : "";
               return (
                 <tr key={entry.id}>
                   <td className="agri-row-title">
@@ -147,7 +148,10 @@ export default function ListPanel({ panel, entries, barangays, usage, onChanged,
 function EntryWindow({ panel, entry, entries, barangays, initialBarangayId, onClose, onDone }) {
   const { kind, perBarangay } = panel;
   const isTypes = kind === "farmerTypes";
+  const isUnits = kind === "units";
   const [name, setName] = useState(entry?.name ?? "");
+  // Units: whole numbers only (bags, pieces…) or decimals (kg, liters…).
+  const [whole, setWhole] = useState(entry?.wholeNumbers ?? false);
   const [examples, setExamples] = useState(entry?.examples ?? "");
   const [barangayId, setBarangayId] = useState(entry ? String(entry.barangayId ?? "") : initialBarangayId);
   const [note, setNote] = useState(null); // { tone, text, similar?, same? }
@@ -183,7 +187,7 @@ function EntryWindow({ panel, entry, entries, barangays, initialBarangayId, onCl
       setNote({ tone: "error", text: "Keep the examples to 200 characters or fewer." });
       return;
     }
-    if (entry && cleanName(name) === entry.name && (!isTypes || cleanExamples === (entry.examples ?? ""))) {
+    if (entry && cleanName(name) === entry.name && (!isTypes || cleanExamples === (entry.examples ?? "")) && (!isUnits || whole === entry.wholeNumbers)) {
       onClose();
       return;
     }
@@ -198,7 +202,7 @@ function EntryWindow({ panel, entry, entries, barangays, initialBarangayId, onCl
     }
     setBusy(true);
     try {
-      const extra = isTypes ? { examples: cleanExamples || null } : {};
+      const extra = isTypes ? { examples: cleanExamples || null } : isUnits ? { whole_numbers: whole } : {};
       if (entry) {
         const saved = await renameEntry(kind, entry.id, check.name, extra);
         onDone(saved.name === entry.name ? `${saved.name} saved.` : `Renamed to ${saved.name}. Farmer records show the new name.`);
@@ -294,6 +298,13 @@ function EntryWindow({ panel, entry, entries, barangays, initialBarangayId, onCl
                 <label className="agri-form-label" htmlFor="entry-examples">Examples (optional)</label>
                 <input id="entry-examples" className="form-control" value={examples} maxLength={220} placeholder="e.g. palay, irrigated rice" onChange={(e) => { setExamples(e.target.value); setNote(null); }} disabled={busy} />
                 <div className="agri-field-hint">Shown in small grey text beside the type in the farmer form.</div>
+              </div>
+            )}
+            {isUnits && (
+              <div className="form-check mb-3">
+                <input id="entry-whole" type="checkbox" className="form-check-input" checked={whole} onChange={(e) => { setWhole(e.target.checked); setNote(null); }} disabled={busy} />
+                <label className="form-check-label" htmlFor="entry-whole">Whole numbers only</label>
+                <div className="agri-field-hint">On for bags, pieces, sets, heads, sacks: each farmer gets a whole number.</div>
               </div>
             )}
             {note && (

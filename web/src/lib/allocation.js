@@ -10,16 +10,20 @@
 const cents = (n) => Math.round(Number(n) * 100);
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
-// farm size × rate (kg, 2 decimals); null without a rate, 0 without a farm size.
-export function computeAllocation(rate, farmSize) {
+// farm size × rate, in the rate's unit; null without a rate, 0 without a
+// farm size. 2 decimals, or — for a whole-numbers-only unit (bags, pieces…)
+// — the nearest whole number (halves up) and at least 1 (the database's
+// unit_quantity rule).
+export function computeAllocation(rate, farmSize, whole = false) {
   if (!(Number(rate) > 0)) return null;
   if (!(Number(farmSize) > 0)) return 0;
+  if (whole) return Math.max(1, Math.round((cents(farmSize) * cents(rate)) / 10000));
   return Math.round((cents(farmSize) * cents(rate)) / 100) / 100;
 }
 
-// "2.00 ha × 15 kg/ha"
-export function describeCalculation(farmSize, rate) {
-  return `${Number(farmSize || 0).toFixed(2)} ha × ${Number(rate).toLocaleString()} kg/ha`;
+// "2.00 ha × 15 kg/ha", "1.50 ha × 2 bags/ha"
+export function describeCalculation(farmSize, rate, unit = "kg") {
+  return `${Number(farmSize || 0).toFixed(2)} ha × ${Number(rate).toLocaleString()} ${unit || "kg"}/ha`;
 }
 
 // "1,250 kg"
@@ -27,9 +31,9 @@ export function formatKg(n) {
   return `${round2(n).toLocaleString(undefined, { maximumFractionDigits: 2 })} kg`;
 }
 
-// "40 kg/ha", or "—" when the commodity has no rate.
-export function formatRate(rate) {
-  return Number(rate) > 0 ? `${Number(rate).toLocaleString(undefined, { maximumFractionDigits: 2 })} kg/ha` : "—";
+// "40 kg/ha", "2 bags/ha", or "—" when there's no rate.
+export function formatRate(rate, unit = "kg") {
+  return Number(rate) > 0 ? `${Number(rate).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit || "kg"}/ha` : "—";
 }
 
 // "1.25 ha", or "—" when unknown.

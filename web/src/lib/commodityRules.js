@@ -9,12 +9,13 @@ const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // A rate typed as text: "" (none) or a number above 0, up to 1,000, with at
 // most 2 decimals. Returns the message, or "".
+// Per hectare in the commodity's unit — any unit ("2 bags / ha").
 export function rateProblem(text, unit = "kg") {
   const rate = String(text ?? "").trim();
+  const u = unit || "kg";
   if (!rate) return "";
-  if (!isKg(unit)) return "An allocation per hectare is only for commodities measured in kg.";
-  if (!/^\d+(\.\d{1,2})?$/.test(rate) || Number(rate) <= 0) return "Enter the kg per hectare as a number above 0, with up to 2 decimals.";
-  if (Number(rate) > MAX_RATE) return `Enter up to ${MAX_RATE.toLocaleString()} kg per hectare.`;
+  if (!/^\d+(\.\d{1,2})?$/.test(rate) || Number(rate) <= 0) return `Enter the ${u} per hectare as a number above 0, with up to 2 decimals.`;
+  if (Number(rate) > MAX_RATE) return `Enter up to ${MAX_RATE.toLocaleString()} ${u} per hectare.`;
   return "";
 }
 

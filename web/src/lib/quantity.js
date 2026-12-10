@@ -1,9 +1,17 @@
-// Units that can't be split: a farmer gets whole sets, pieces, heads, bags or
-// sacks. kg, L and other measured units keep 2 decimals. (The database
-// applies the same list: is_whole_unit().)
+// Units that can't be split: the Units list (Settings → Lists → Units) marks
+// them "whole numbers only" (bags, pieces, sets, heads, sacks…); kg, liters
+// and the rest keep 2 decimals. The database applies the same rule
+// (is_whole_unit). Until the list has loaded, these older names count.
 const WHOLE_UNITS = new Set(["set", "sets", "pc", "pcs", "piece", "pieces", "head", "heads", "bag", "bags", "sack", "sacks", "unit", "units", "pack", "packs"]);
+const unitRules = new Map(); // lower-case name -> whole numbers only
+const unitKey = (unit) => String(unit ?? "").trim().toLowerCase().replace(/\.$/, "");
+// The Units list as loaded (lists.js calls this): [{ name, wholeNumbers }].
+export function registerUnits(units) {
+  for (const u of units ?? []) unitRules.set(unitKey(u.name), !!u.wholeNumbers);
+}
 export function isWholeUnit(unit) {
-  return WHOLE_UNITS.has(String(unit ?? "").trim().toLowerCase().replace(/\.$/, ""));
+  const key = unitKey(unit);
+  return unitRules.has(key) ? unitRules.get(key) : WHOLE_UNITS.has(key);
 }
 
 // Splits `total` equally among `count` farmers in steps of 1 (whole units)
