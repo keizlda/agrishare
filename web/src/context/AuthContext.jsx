@@ -100,6 +100,14 @@ export function AuthProvider({ children }) {
   // Set when the app signed the user out on its own (the session ended);
   // Login explains it.
   const [signOutReason, setSignOutReason] = useState(null);
+  // The signed-in role on <html> (data-role="fa" | "mao"): phone-sized
+  // layout rules that apply to the Farmers' Association President only.
+  useEffect(() => {
+    const el = document.documentElement;
+    if (user?.role === "FA President") el.dataset.role = "fa";
+    else if (user) el.dataset.role = "mao";
+    else delete el.dataset.role;
+  }, [user]);
   // Another account (or none): no page data cached from the last one.
   const accountId = user?.id ?? null;
   useEffect(() => {

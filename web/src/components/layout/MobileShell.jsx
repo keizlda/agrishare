@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import {
   ChevronRight,
   FileBarChart2,
+  History,
   Home,
   Inbox,
   Megaphone,
@@ -37,7 +38,8 @@ const MORE_ITEMS = [
   { to: "/validation", label: "Validation", icon: ShieldCheck, roles: ["MAO Admin", "FA President"] },
   { to: "/requests", label: "Requests", icon: Inbox, roles: ["MAO Admin", "FA President"] },
   { to: "/reports", label: "Reports", icon: FileBarChart2, roles: ["MAO Admin", "FA President"] },
-  { to: "/announcements", label: "Announcements", icon: Megaphone, roles: ["MAO Admin"] },
+  { to: "/announcements", label: "Announcements", icon: Megaphone, roles: ["MAO Admin", "FA President"] },
+  { to: "/activity-log", label: "Activity Log", icon: History, roles: ["MAO Admin"] },
   { to: "/farmers?sitios=1", label: "Sitios/Puroks", icon: MapPin, roles: ["MAO Admin", "FA President"] },
   { to: "/settings", label: "Settings", icon: Settings, roles: ["MAO Admin", "FA President"] },
 ];

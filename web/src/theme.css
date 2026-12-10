@@ -5232,3 +5232,41 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   font-size: 0.75rem;
   color: var(--agri-text-muted);
 }
+
+/* ---------- Farmers' Association President on a phone (< 768px) ----------
+   Every control is at least 44px tall (a comfortable tap target), icon-only
+   buttons at least 44px wide, and forms are one column. Only for the
+   Farmers' Association President (html[data-role="fa"], set at sign-in);
+   the MAO pages are unchanged. Pages already fit the width (no sideways
+   scrolling; wide tables scroll inside their box or become cards). */
+@media (max-width: 767.98px) {
+  html[data-role="fa"] :is(button, .btn, [role="button"], [role="tab"], .agri-filter-chip, .agri-icon-btn, .agri-link-btn),
+  html[data-role="fa"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, .form-control, .form-select) {
+    min-height: 44px;
+  }
+  html[data-role="fa"] :is(.agri-icon-btn, [aria-haspopup="menu"], .agri-mshell-close, button[aria-label^="Show"], button[aria-label^="Hide"]) {
+    min-width: 44px;
+  }
+  /* Links and text buttons used as controls (View all, See more, Mark all as
+     read, Load more, the logo). Links inside running text are not affected. */
+  html[data-role="fa"] :is(a[href]:not(p a):not(li > a), .agri-link-btn) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  html[data-role="fa"] .agri-mshell-logo {
+    min-height: 44px;
+  }
+  /* Forms: one column. */
+  html[data-role="fa"] .agri-date-range {
+    flex-direction: column;
+  }
+  html[data-role="fa"] .agri-date-range > .agri-date-input {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  html[data-role="fa"] .agri-modal .row > [class*="col-"] {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+}
