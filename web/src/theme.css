@@ -5005,15 +5005,6 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   margin-top: 10px;
 }
 
-/* Farm GPS location (latitude, longitude). */
-.agri-farm-point {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.agri-farm-point input {
-  min-width: 0;
-}
 
 
 /* Possible duplicate location (proof of planting). */
@@ -5320,13 +5311,6 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   font-weight: 700;
   font-size: 0.88rem;
   color: var(--agri-primary-dark);
-}
-.agri-farm-point {
-  display: flex;
-  gap: 8px;
-}
-.agri-farm-point > .form-control {
-  min-width: 0;
 }
 /* Farmer profile: one card per farm. */
 .agri-farm-card {

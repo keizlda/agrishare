@@ -102,7 +102,7 @@ const EMPTY_FORM = {
 let farmKeySeq = 0;
 function newFarm(fields = {}) {
   farmKeySeq += 1;
-  return { key: farmKeySeq, parcelId: null, barangayId: "", sitioId: "", locationLegacy: "", size: "", ownershipType: "", pcicInsured: "", latitude: "", longitude: "", pointSource: null, pointSetAt: null, ...fields };
+  return { key: farmKeySeq, parcelId: null, barangayId: "", sitioId: "", locationLegacy: "", size: "", ownershipType: "", pcicInsured: "", ...fields };
 }
 const emptyForm = () => ({ ...EMPTY_FORM, farms: [newFarm()] });
 // The barangay a farm is in: its own, else the farmer's home barangay.
@@ -147,10 +147,6 @@ function farmerToForm(f, lists) {
         size: fm.size ?? "",
         ownershipType: fm.ownershipType || "",
         pcicInsured: fm.pcicInsured || "",
-        latitude: fm.latitude ?? "",
-        longitude: fm.longitude ?? "",
-        pointSource: fm.pointSource ?? null,
-        pointSetAt: fm.pointSetAt ?? null,
       });
     }),
     associationId: assoc.id,
@@ -315,14 +311,6 @@ function validateFarmerForm(form, { editing = false } = {}) {
     if (!farmBarangay(fm, form)) errors[`farm${i}.barangayId`] = "Choose the farm's barangay.";
     if (!fm.ownershipType) errors[`farm${i}.ownershipType`] = "Choose the ownership / tenurial status.";
     if (!fm.pcicInsured) errors[`farm${i}.pcicInsured`] = "Choose whether the farm is PCIC insured.";
-    const lat = String(fm.latitude ?? "").trim();
-    const lng = String(fm.longitude ?? "").trim();
-    if (lat || lng) {
-      const la = Number(lat);
-      const lo = Number(lng);
-      if (!lat || !lng || !Number.isFinite(la) || !Number.isFinite(lo)) errors[`farm${i}.point`] = "Enter both the latitude and longitude as numbers, or leave both blank.";
-      else if (!(la >= 4 && la <= 22 && lo >= 116 && lo <= 127)) errors[`farm${i}.point`] = "Enter a location in the Philippines (latitude 4 to 22, longitude 116 to 127).";
-    }
   });
   if (!form.sitioId) errors.sitioId = "Choose the sitio/purok from the list.";
   if (!form.barangayId) errors.barangayId = "Choose the barangay.";
@@ -822,7 +810,7 @@ function FarmerModal({ mode, farmer, farmers, lists, onListAdded, canManageSitio
       }),
     }));
     setErrors((e) => {
-      const keys = Object.keys(fields).map((k) => `farm${index}.${k === "latitude" || k === "longitude" ? "point" : k}`);
+      const keys = Object.keys(fields).map((k) => `farm${index}.${k}`);
       return keys.some((k) => e[k]) ? Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))) : e;
     });
   }
@@ -1228,17 +1216,6 @@ function FarmBlock({ farm, index, form, lists, errors, onChange, onRemove }) {
               <option value="" disabled>Select PCIC insurance</option>
               {PCIC_OPTIONS.map((o) => <option key={o}>{o}</option>)}
             </select>
-          </Field>
-          <Field
-            label="GPS location (optional)"
-            col={6}
-            error={err("point")}
-            hint={farm.pointSource === "proof_of_planting" ? "From proof of planting. You can also set it on the map in the farmer's profile." : "Latitude, longitude — or set it on the map in the farmer's profile."}
-          >
-            <div className="agri-farm-point">
-              <input className={`form-control${err("point") ? " is-invalid" : ""}`} inputMode="decimal" placeholder="Latitude" value={farm.latitude} onChange={(e) => onChange({ latitude: e.target.value })} aria-label={`Farm ${index + 1} latitude`} />
-              <input className={`form-control${err("point") ? " is-invalid" : ""}`} inputMode="decimal" placeholder="Longitude" value={farm.longitude} onChange={(e) => onChange({ longitude: e.target.value })} aria-label={`Farm ${index + 1} longitude`} />
-            </div>
           </Field>
         </div>
       </div>

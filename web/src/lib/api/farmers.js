@@ -247,10 +247,8 @@ function toSavePayload(form) {
       farm_size_hectares: Number(fm.size) || 0,
       ownership_type: fm.ownershipType || null,
       is_pcic_insured: pcicDbValue(fm.pcicInsured),
-      // The point typed in the form (blank = none); unchanged keeps where
-      // it came from (proof of planting or the MAO Admin).
-      farm_latitude: String(fm.latitude ?? "").trim(),
-      farm_longitude: String(fm.longitude ?? "").trim(),
+      // No GPS fields: the form doesn't ask for them, so a saved point
+      // (proof of planting or the map in the profile) is kept as it is.
     })),
     farmer_type_ids: (form.typeIds ?? []).map(Number),
     // "Save anyway" on the possible duplicate farm warning (kept and logged).
