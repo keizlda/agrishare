@@ -5,7 +5,7 @@ import { getDistribution, listPrintBeneficiaries } from "../lib/api/distribution
 import { friendlyError } from "../lib/friendlyError.js";
 import { acknowledgementLabel, dateReceived } from "../lib/distributionStatus.js";
 import { formatDate, formatDateLong } from "../lib/dates.js";
-import { formatQuantity } from "../lib/quantity.js";
+import { formatItemsTotal, formatQuantity } from "../lib/quantity.js";
 
 const STATUS_DOT = {
   Ongoing: "#f08c00",
@@ -84,10 +84,18 @@ export default function PrintDistribution() {
                 <td className="pr-col-pad-left">{item.unit}</td>
               </tr>
             ))}
+            {/* One number only for one commodity in one unit; otherwise each
+                commodity in its own unit. */}
             <tr className="pr-items-total">
               <td>Total</td>
-              <td className="pr-num">{totalQty.toLocaleString()}</td>
-              <td className="pr-col-pad-left">{sameUnit ? d.items[0].unit : ""}</td>
+              {d.items.length === 1 || (sameUnit && new Set(d.items.map((i) => i.name)).size === 1) ? (
+                <>
+                  <td className="pr-num">{totalQty.toLocaleString()}</td>
+                  <td className="pr-col-pad-left">{d.items[0]?.unit ?? ""}</td>
+                </>
+              ) : (
+                <td colSpan={2} className="pr-col-pad-left">{formatItemsTotal(d.items)}</td>
+              )}
             </tr>
           </tbody>
         </table>
@@ -159,7 +167,7 @@ function BeneficiaryList({ distribution: d, beneficiaries, eventDateLong }) {
             <tr className="pr-items-total">
               <td colSpan={oneCommodity ? 4 : 5}>Total: {farmerCount} {farmerCount === 1 ? "farmer" : "farmers"}</td>
               <td className="pr-num">{hectares(totalHectares)}</td>
-              <td className="pr-num pr-nowrap">{totalQty.toLocaleString()}</td>
+              <td className="pr-num pr-nowrap">{unit && oneCommodity ? totalQty.toLocaleString() : formatItemsTotal(beneficiaries)}</td>
               <td colSpan={3} />
             </tr>
           </tbody>

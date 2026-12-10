@@ -33,21 +33,36 @@ export function isSplitQuantity(value, unit) {
   return isWholeUnit(unit) && Number.isFinite(n) && !Number.isInteger(n);
 }
 
-// Quantities carry their commodity's unit (kg, set, L…) and are only added
-// up within one unit: "120 kg", or "6,973 kg + 10 set" when a total spans
-// commodities measured differently.
+// Quantities carry the unit they were given in (kg, bags, pieces…).
 export function formatQuantity(qty, unit) {
   return `${Number(qty || 0).toLocaleString()} ${unit || "kg"}`;
 }
 
-export function formatItemsTotal(items) {
-  const byUnit = new Map();
+// Totals per commodity and unit, each in its own unit — different
+// commodities or units are never added into one number. items: [{ name (or
+// commodity), quantity, unit }]. Sorted by commodity, then unit.
+export function totalsByCommodity(items) {
+  const map = new Map();
   for (const i of items ?? []) {
+    const name = i.name ?? i.commodity ?? "";
     const unit = i.unit || "kg";
-    byUnit.set(unit, (byUnit.get(unit) ?? 0) + Number(i.quantity || 0));
+    const key = `${name}\u0000${unit}`;
+    const t = map.get(key) ?? { key, name, unit, quantity: 0 };
+    t.quantity = Math.round((t.quantity + Number(i.quantity || 0)) * 100) / 100;
+    map.set(key, t);
   }
-  if (!byUnit.size) return formatQuantity(0, "kg");
-  return [...byUnit].map(([unit, qty]) => formatQuantity(qty, unit)).join(" + ");
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
+}
+
+// "120 bags" when it's all one commodity in one unit (or names: "never");
+// otherwise "Hybrid rice seeds — 120 bags · Urea — 40 bags · Urea — 25 kg".
+export function formatItemsTotal(items, { names = "auto" } = {}) {
+  const totals = totalsByCommodity(items);
+  if (!totals.length) return "0";
+  if (names === "never" || (names === "auto" && totals.length === 1)) {
+    return totals.map((t) => formatQuantity(t.quantity, t.unit)).join(" · ");
+  }
+  return totals.map((t) => `${t.name || "Items"} — ${formatQuantity(t.quantity, t.unit)}`).join(" · ");
 }
 
 // The one unit every item shares, or null when they differ.

@@ -3,21 +3,15 @@
 // and match exactly what src/lib/api/*.js maps Supabase rows into, so these
 // pure functions work unchanged whether fed real or (in tests) fake records.
 
-export function distributionTotalQty(dist) {
-  return dist.items.reduce((sum, i) => sum + i.quantity, 0);
-}
+import { totalsByCommodity } from "../lib/quantity.js";
 
+// Totals per commodity and unit (never different commodities or units in one
+// number): [{ key, name, unit, quantity }], largest first, and the most
+// distributed one.
 export function computeCommodityStats(commodityList, distributionList) {
-  const totals = {};
-  for (const dist of distributionList) {
-    for (const item of dist.items) {
-      totals[item.name] = (totals[item.name] ?? 0) + item.quantity;
-    }
-  }
-  const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-  const mostDistributed = entries[0] ?? [commodityList[0]?.name ?? "-", 0];
-  const totalQuantity = entries.reduce((sum, [, qty]) => sum + qty, 0);
-  return { totals, mostDistributedName: mostDistributed[0], mostDistributedQty: mostDistributed[1], totalQuantity };
+  const entries = totalsByCommodity(distributionList.flatMap((d) => d.items)).sort((a, b) => b.quantity - a.quantity);
+  const top = entries[0] ?? { name: commodityList[0]?.name ?? "-", unit: "", quantity: 0 };
+  return { entries, mostDistributedName: top.name, mostDistributedQty: top.quantity, mostDistributedUnit: top.unit };
 }
 
 export const reportTypes = ["Beneficiary List", "Distribution Summary", "Liquidation Report", "Accomplishment Report", "Attendance Sheet", "Harvest Report", "List of Farmers"];
@@ -25,7 +19,9 @@ export const reportTypes = ["Beneficiary List", "Distribution Summary", "Liquida
 // Buckets real distribution quantities by month for whichever year the data
 // actually falls in (the most recent event's year), instead of assuming
 // "this year" — seed/demo data and today's calendar date won't usually match.
-export function computeDistributionTrend(distributionList) {
+// `key`: one commodity in one unit (totalsByCommodity's key): only its
+// quantities are added up, never different commodities or units.
+export function computeDistributionTrend(distributionList, key = null) {
   const year = distributionList.reduce((latest, d) => {
     const y = new Date(d.date).getFullYear();
     return Number.isFinite(y) && y > latest ? y : latest;
@@ -36,18 +32,19 @@ export function computeDistributionTrend(distributionList) {
   for (const d of distributionList) {
     const date = new Date(d.date);
     if (date.getFullYear() !== year) continue;
-    trend[date.getMonth()].quantity += distributionTotalQty(d);
+    for (const i of d.items) {
+      if (key && `${i.name}\u0000${i.unit || "kg"}` !== key) continue;
+      trend[date.getMonth()].quantity = Math.round((trend[date.getMonth()].quantity + Number(i.quantity || 0)) * 100) / 100;
+    }
   }
   return { year, trend };
 }
 
+// The commodities given most, each in its own unit (no "Others" total: that
+// would add different commodities together).
 export function computeDistributionByCommodity(commodityList, distributionList, topN = 4) {
-  const { totals } = computeCommodityStats(commodityList, distributionList);
-  const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-  const top = entries.slice(0, topN).map(([name, value]) => ({ name, value }));
-  const othersValue = entries.slice(topN).reduce((sum, [, v]) => sum + v, 0);
-  if (othersValue > 0) top.push({ name: "Others", value: othersValue });
-  return top;
+  const { entries } = computeCommodityStats(commodityList, distributionList);
+  return entries.slice(0, topN).map((t) => ({ key: t.key, name: t.name, unit: t.unit, value: t.quantity }));
 }
 
 export function computeRequestStats(list) {

@@ -175,7 +175,7 @@ export default function HomeScreen({ navigation }) {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.distTitle}>{d.program}</Text>
                   <Text style={styles.distSub}>
-                    {formatDate(d.date)} · {d.venue} · {d.item} · {d.quantity.toLocaleString()} {d.unit}
+                    {formatDate(d.date)} · {d.venue} · {d.itemsText}
                   </Text>
                 </View>
                 <Pill status={recentBadge(d.status)} />

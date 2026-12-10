@@ -8,6 +8,7 @@ import { listFarmerDistributionHistory } from "../../lib/api/distributions.js";
 import { listSubmissionsForFarmer } from "../../lib/api/cropValidation.js";
 import { inYear, listHarvestReports, totals as harvestTotals } from "../../lib/api/harvest.js";
 import { formatKg } from "../../lib/allocation.js";
+import { formatItemsTotal } from "../../lib/quantity.js";
 import { Link } from "react-router-dom";
 import { formatDate } from "../../lib/dates.js";
 import { friendlyError } from "../../lib/friendlyError.js";
@@ -27,12 +28,10 @@ function ageOn(birthDate, today = new Date()) {
   return age;
 }
 
+// What the farmer received, each commodity in its own unit.
 function totalsByUnit(rows) {
-  const totals = {};
-  for (const r of rows) totals[r.unit] = (totals[r.unit] ?? 0) + r.quantity;
-  return Object.entries(totals).map(([unit, qty]) => `${qty.toLocaleString()} ${unit}`).join(" · ");
+  return formatItemsTotal(rows.map((r) => ({ name: r.commodity ?? r.name, quantity: r.quantity, unit: r.unit })), { names: "always" });
 }
-
 // Read-only Farmer Profile, opened by clicking a row in the Farmers table
 // (editing is in the row's ⋯ menu). Right-side drawer; closes on ✕, Escape,
 // or a click on the backdrop. The fields are exactly the Add/Edit Farmer

@@ -151,7 +151,8 @@ function ByBarangay({ filters, items, textOf, columns }) {
   );
 }
 const count = (list) => list.length.toLocaleString();
-const kgOf = (list) => formatKg(list.filter((c) => c.unit === "kg").reduce((s, c) => s + c.quantity, 0));
+// Each commodity in its own unit (never one number for different ones).
+const qtyOf = (list) => formatItemsTotal(list) || "—";
 
 function filterClaims(claims, filters) {
   const { commodity, dateFrom, dateTo, status } = filters;
@@ -185,8 +186,7 @@ function filterDistributions(distributions, filters) {
 function BeneficiaryList({ claims, distributions, filters }) {
   const rows = filterClaims(claims, filters);
   const untaggedRows = filterDistributions(distributions, filters).filter((d) => d.taggedBeneficiaryCount === 0 && d.beneficiaries > 0);
-  const qty = (n, unit) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit && unit !== "kg" ? ` ${unit}` : ""}`;
-  const kgTotal = rows.filter((c) => c.unit === "kg").reduce((sum, c) => sum + c.quantity, 0);
+  const qty = (n, unit) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit || "kg"}`;
   const brgyCol = !oneBarangay(filters);
 
   return (
@@ -203,7 +203,7 @@ function BeneficiaryList({ claims, distributions, filters }) {
             {brgyCol && <th>Barangay</th>}
             <th>Commodity</th>
             <th className="pr-num">Farm (ha)</th>
-            <th className="pr-num">Qty (kg)</th>
+            <th className="pr-num">Qty</th>
             <th className="pr-center">Date</th>
             <th className="pr-center">Acknowledged</th>
             <th className="pr-center">Date Rcvd</th>
@@ -229,7 +229,7 @@ function BeneficiaryList({ claims, distributions, filters }) {
               {brgyCol && <td>{d.barangay}</td>}
               <td>{d.items.map((i) => i.name).join(", ")}</td>
               <td className="pr-num">—</td>
-              <td className="pr-num pr-nowrap">{d.items.reduce((sum, i) => sum + i.quantity, 0).toLocaleString()}</td>
+              <td className="pr-num pr-nowrap">{formatItemsTotal(d.items, { names: "never" })}</td>
               <td className="pr-center pr-nowrap">{formatDateNumeric(d.date)}</td>
               <td className="pr-center pr-nowrap">{acknowledgementLabel(d)}</td>
               <td className="pr-center pr-nowrap">{dateReceived(d)}</td>
@@ -238,7 +238,7 @@ function BeneficiaryList({ claims, distributions, filters }) {
           {rows.length > 0 && (
             <tr className="pr-items-total">
               <td colSpan={brgyCol ? 5 : 4}>{rows.length.toLocaleString()} {rows.length === 1 ? "beneficiary" : "beneficiaries"}</td>
-              <td className="pr-num pr-nowrap">{kgTotal > 0 ? formatKg(kgTotal) : "—"}</td>
+              <td className="pr-num">{formatItemsTotal(rows)}</td>
               <td colSpan={3} />
             </tr>
           )}
@@ -247,7 +247,7 @@ function BeneficiaryList({ claims, distributions, filters }) {
       {rows.length === 0 && untaggedRows.length === 0 && (
         <div className="pr-empty" style={{ marginTop: 12 }}>No beneficiaries match these filters.</div>
       )}
-      <ByBarangay filters={filters} items={rows} textOf={(c) => c.barangay} columns={[{ label: "Beneficiaries", value: count, num: true }, { label: "Quantity (kg)", value: kgOf, num: true }]} />
+      <ByBarangay filters={filters} items={rows} textOf={(c) => c.barangay} columns={[{ label: "Beneficiaries", value: count, num: true }, { label: "Quantity", value: qtyOf, num: true }]} />
     </div>
   );
 }
@@ -345,7 +345,8 @@ function AttendanceSheet({ claims, filters }) {
 // Only Completed distributions count (items released and signed for).
 function LiquidationReport({ commodities, distributions, filters }) {
   const scoped = filterDistributions(distributions, filters).filter(isCompleted);
-  const { totals } = computeCommodityStats(commodities, scoped);
+  // Each commodity's totals, in every unit it was given in ("120 kg · 4 bags").
+  const { entries } = computeCommodityStats(commodities, scoped);
 
   return (
     <div className="pr-section">
@@ -364,7 +365,7 @@ function LiquidationReport({ commodities, distributions, filters }) {
               <td>{c.id}</td>
               <td>{c.name}</td>
               <td>{c.category}</td>
-              <td className="pr-num pr-col-pad-left">{formatQuantity(totals[c.name] ?? 0, c.unit)}</td>
+              <td className="pr-num pr-col-pad-left">{entries.some((t) => t.name === c.name) ? formatItemsTotal(entries.filter((t) => t.name === c.name), { names: "never" }) : formatQuantity(0, c.unit)}</td>
             </tr>
           ))}
         </tbody>

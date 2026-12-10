@@ -5362,3 +5362,14 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
   gap: 8px;
   margin-top: 8px;
 }
+/* Dashboard: the commodity (in one unit) shown in the monthly chart. */
+.agri-dash-trend-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agri-dash-trend-select {
+  width: auto;
+  max-width: 240px;
+  font-size: 0.78rem;
+}

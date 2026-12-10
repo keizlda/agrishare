@@ -10,6 +10,23 @@ const SELECT = `
 // own claims — mirrors the original mock's behavior. `item`/`quantity`
 // collapse a possibly-multi-commodity event into one headline figure: the
 // first item's name and the summed quantity across all items in the event.
+// Each commodity in its own unit — never different commodities or units in
+// one number: "Urea · 40 bags", or "Urea — 40 bags · Corn Seeds — 25 kg".
+function itemsText(items) {
+  const totals = new Map();
+  for (const i of items) {
+    const name = i.commodities?.name ?? "Items";
+    const unit = i.units?.name ?? i.commodities?.unit ?? "kg";
+    const key = `${name}|${unit}`;
+    const t = totals.get(key) ?? { name, unit, qty: 0 };
+    t.qty = Math.round((t.qty + Number(i.quantity_allocated || 0)) * 100) / 100;
+    totals.set(key, t);
+  }
+  const list = [...totals.values()];
+  if (list.length === 1) return `${list[0].name} · ${list[0].qty.toLocaleString()} ${list[0].unit}`;
+  return list.map((t) => `${t.name} — ${t.qty.toLocaleString()} ${t.unit}`).join(" · ");
+}
+
 function mapDistribution(row) {
   const items = row.distribution_event_items ?? [];
   const totalQty = items.reduce((sum, i) => sum + Number(i.quantity_allocated), 0);
@@ -22,6 +39,7 @@ function mapDistribution(row) {
     quantity: totalQty,
     // The unit the distribution was given in (e.g. bags), else the commodity's.
     unit: items[0]?.units?.name ?? items[0]?.commodities?.unit ?? "kg",
+    itemsText: itemsText(items),
     farmersReceived: row.beneficiaries_count,
     status: dbStatusToLabel(row.status),
   };

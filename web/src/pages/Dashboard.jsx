@@ -19,13 +19,12 @@ import {
   computeDistributionTrend,
   computeFarmerStats,
   computeSubmissionStats,
-  distributionTotalQty,
 } from "../data/mockData.js";
 import { listFarmers } from "../lib/api/farmers.js";
 import { listDistributions } from "../lib/api/distributions.js";
 import { isCompleted } from "../lib/distributionStatus.js";
 import { formatDate } from "../lib/dates.js";
-import { formatQuantity, sharedUnit } from "../lib/quantity.js";
+import { formatItemsTotal, formatQuantity, totalsByCommodity } from "../lib/quantity.js";
 import { listCommodities } from "../lib/api/commodities.js";
 import { listSubmissions } from "../lib/api/cropValidation.js";
 import { listRequests } from "../lib/api/requests.js";
@@ -74,6 +73,8 @@ export default function Dashboard() {
   const [allDistributions, setDistributions] = useState(() => peek(listDistributions) ?? []);
   const [commodities, setCommodities] = useState(() => peek(listCommodities) ?? []);
   const [allSubmissions, setSubmissions] = useState(() => peek(listSubmissions) ?? []);
+  // The commodity (in one unit) shown in the monthly chart.
+  const [trendKey, setTrendKey] = useState("");
   const [allRequests, setRequests] = useState(() => peek(listRequests) ?? []);
   const [allHarvests, setHarvests] = useState(() => peek(listHarvestReports) ?? []);
   // Every card, chip and chart follows the barangay (a Farmers' Association
@@ -124,15 +125,17 @@ export default function Dashboard() {
   // Distribution Overview and Top Commodities count Completed distributions
   // only (items released and signed for).
   const completedDistributions = distributions.filter(isCompleted);
-  const { year: trendYear, trend: distributionTrend } = computeDistributionTrend(completedDistributions);
+  // The monthly chart shows one commodity in one unit at a time (the most
+  // distributed first): different commodities or units are never added up.
+  const trendOptions = totalsByCommodity(completedDistributions.flatMap((d) => d.items)).sort((a, b) => b.quantity - a.quantity);
+  const trendChoice = trendOptions.find((t) => t.key === trendKey) ?? trendOptions[0] ?? null;
+  const { year: trendYear, trend: distributionTrend } = computeDistributionTrend(completedDistributions, trendChoice?.key ?? "\u0000none");
   const distributionByCommodity = computeDistributionByCommodity(commodities, completedDistributions, MAX_ROWS);
-  const rankedCommodities = [...distributionByCommodity].filter((c) => c.name !== "Others").sort((a, b) => b.value - a.value);
+  const rankedCommodities = [...distributionByCommodity].sort((a, b) => b.value - a.value);
   const maxCommodity = rankedCommodities[0]?.value ?? 1;
-  // Each commodity's own unit (kg, set, L…); the monthly chart adds every
-  // commodity together, so it names a unit only when they all share one.
-  const completedItems = completedDistributions.flatMap((d) => d.items);
-  const unitOf = new Map(completedItems.map((i) => [i.name, i.unit]));
-  const trendUnit = sharedUnit(completedItems);
+  const trendUnit = trendChoice?.unit ?? "";
+  // A commodity given in more than one unit is listed once per unit.
+  const multiUnit = new Set(rankedCommodities.filter((c, i, all) => all.findIndex((x) => x.name === c.name) !== i).map((c) => c.name));
 
   // Each list shows as many rows as its card has room for (up to 5).
   const recentFit = useFitCount(recentListRef, { max: MAX_ROWS, query: FILL_QUERY, remeasureKey: Math.min(distributions.length, MAX_ROWS) });
@@ -180,7 +183,16 @@ export default function Dashboard() {
           <div className="agri-card agri-dash-card agri-dash-chart">
             <div className="agri-panel-header">
               <div style={{ fontWeight: 700 }}>Distribution Overview</div>
-              <div className="agri-muted" style={{ fontSize: "0.8rem" }}>Quantity distributed{trendUnit ? ` (${trendUnit})` : ""}, {trendYear}</div>
+              <div className="agri-muted agri-dash-trend-head" style={{ fontSize: "0.8rem" }}>
+                {trendOptions.length > 1 ? (
+                  <select className="form-select form-select-sm agri-dash-trend-select" value={trendChoice?.key ?? ""} onChange={(e) => setTrendKey(e.target.value)} aria-label="Commodity shown in the chart">
+                    {trendOptions.map((t) => <option key={t.key} value={t.key}>{t.name} ({t.unit})</option>)}
+                  </select>
+                ) : (
+                  <span>{trendChoice ? `${trendChoice.name} (${trendChoice.unit})` : "Quantity distributed"}</span>
+                )}
+                <span>{trendYear}</span>
+              </div>
             </div>
             {/* The inner wrapper is absolutely positioned so the plot's size
                 comes only from the card, letting the chart shrink as well as
@@ -267,7 +279,7 @@ export default function Dashboard() {
                     <div style={{ minWidth: 0 }}>
                       <div className="agri-dash-list-title">{shortName}</div>
                       <div className="agri-muted agri-dash-list-sub">
-                        {distributionTotalQty(d).toLocaleString()} {primaryItem.unit} · {formatDate(d.date)}
+                        {formatItemsTotal(d.items)} · {formatDate(d.date)}
                       </div>
                     </div>
                     <span className="agri-pill green">{d.beneficiaries} Farmers</span>
@@ -285,11 +297,11 @@ export default function Dashboard() {
             </div>
             <div className="agri-dash-commodity-list" ref={commodityListRef}>
               {topCommodities.map((c) => (
-                <div key={c.name} className="agri-dash-commodity">
+                <div key={c.key ?? c.name} className="agri-dash-commodity">
                   <div>
                     <div className="agri-dash-commodity-label">
-                      <span>{c.name}</span>
-                      <span className="agri-muted">{formatQuantity(c.value, unitOf.get(c.name))}</span>
+                      <span>{c.name}{multiUnit.has(c.name) ? ` (${c.unit})` : ""}</span>
+                      <span className="agri-muted">{formatQuantity(c.value, c.unit)}</span>
                     </div>
                     <div className="agri-dash-commodity-track">
                       <div className="agri-dash-commodity-bar" style={{ width: `${(c.value / maxCommodity) * 100}%` }} />
