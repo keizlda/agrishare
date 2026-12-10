@@ -335,6 +335,12 @@ function DistributionDrawer({ distribution: d, isMAO, beneficiaries, beneficiari
             <div style={{ minWidth: 0 }}>
               <h2 id="dist-drawer-title" className="agri-dist-drawer-title">{d.program || "Distribution"}</h2>
               <div className="agri-muted agri-dist-drawer-meta">{formatDateLong(d.date)} · Barangay {d.barangay || "—"}</div>
+              {(d.createdBy || d.updatedBy) && (
+                <div className="agri-muted agri-dist-drawer-meta" style={{ fontSize: "0.74rem" }}>
+                  {d.createdBy && <>Recorded by {d.createdBy}{d.createdAt ? ` on ${formatDateLong(d.createdAt.slice(0, 10))}` : ""}</>}
+                  {d.updatedBy && <>{d.createdBy ? " · " : ""}Last edited by {d.updatedBy}{d.updatedAt ? ` on ${formatDateLong(d.updatedAt.slice(0, 10))}` : ""}</>}
+                </div>
+              )}
             </div>
             <div className="agri-dist-drawer-status">
               <StatusBadge key={d.id} distribution={d} canChange={isMAO} onSaved={onStatusSaved} onError={onError} />

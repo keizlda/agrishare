@@ -18,6 +18,7 @@ import { useIsMobile } from "../../hooks/useIsMobile.js";
 // Reports is shared: a Farmers' Association President's reports are their
 // barangay's (RLS limits the records; the page fixes the barangay).
 const MAO_ONLY_ROUTES = ["/activity-log"];
+const SUPER_ADMIN_ROUTES = ["/activity-log"];
 
 // Pages that fill the viewport height below the navbar (desktop only — the
 // CSS is scoped to >=1024px). Everything else keeps normal page scrolling.
@@ -65,6 +66,10 @@ export default function AppLayout() {
   }
 
   if (user?.role === "FA President" && MAO_ONLY_ROUTES.includes(section)) {
+    return <Navigate to="/" replace />;
+  }
+  // The Activity Log is the Super Admin's only (MAO Staff go Home).
+  if (user?.role === "MAO Admin" && !user.isSuperAdmin && SUPER_ADMIN_ROUTES.includes(section)) {
     return <Navigate to="/" replace />;
   }
 

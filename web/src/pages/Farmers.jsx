@@ -367,7 +367,8 @@ export default function Farmers() {
   }, [searchParams]);
   useEffect(() => {
     if (searchParams.get("sitios") !== "1") return;
-    if (isMAO || ownBarangay) setSitiosModal({ barangayId: "" });
+    // The Super Admin (any barangay) or the FA President (their own).
+    if ((isMAO && user?.isSuperAdmin) || ownBarangay) setSitiosModal({ barangayId: "" });
     setSearchParams((p) => {
       p.delete("sitios");
       return p;
@@ -604,7 +605,7 @@ export default function Farmers() {
           farmers={farmers}
           lists={lists}
           onListAdded={addToList}
-          canManageSitios={isMAO}
+          canManageSitios={isMAO && !!user?.isSuperAdmin}
           onManageSitios={(barangayId) => setSitiosModal({ barangayId })}
           onClose={() => setModal(null)}
           onViewExisting={(rsbsaNo) => {

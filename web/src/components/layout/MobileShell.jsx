@@ -39,8 +39,9 @@ const MORE_ITEMS = [
   { to: "/requests", label: "Requests", icon: Inbox, roles: ["MAO Admin", "FA President"] },
   { to: "/reports", label: "Reports", icon: FileBarChart2, roles: ["MAO Admin", "FA President"] },
   { to: "/announcements", label: "Announcements", icon: Megaphone, roles: ["MAO Admin", "FA President"] },
-  { to: "/activity-log", label: "Activity Log", icon: History, roles: ["MAO Admin"] },
-  { to: "/farmers?sitios=1", label: "Sitios/Puroks", icon: MapPin, roles: ["MAO Admin", "FA President"] },
+  // superOnly: the MAO Super Admin (and, for Sitios/Puroks, the FA President).
+  { to: "/activity-log", label: "Activity Log", icon: History, roles: ["MAO Admin"], superOnly: true },
+  { to: "/farmers?sitios=1", label: "Sitios/Puroks", icon: MapPin, roles: ["MAO Admin", "FA President"], superOnly: true },
   { to: "/settings", label: "Settings", icon: Settings, roles: ["MAO Admin", "FA President"] },
 ];
 
@@ -49,7 +50,7 @@ export default function MobileShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const role = user?.role ?? "MAO Admin";
-  const moreItems = MORE_ITEMS.filter((item) => item.roles.includes(role));
+  const moreItems = MORE_ITEMS.filter((item) => item.roles.includes(role) && (!item.superOnly || role !== "MAO Admin" || user?.isSuperAdmin));
 
   const [panel, setPanel] = useState(null); // "more" | "notif" | null
 

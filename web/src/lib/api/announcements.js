@@ -39,6 +39,7 @@ const SELECT = `
   distribution_date, distribution_time, venue, image_url, is_pinned, status,
   forwarded_by, forwarded_at, forwarded_barangay_ids, published_at, created_by, created_at, updated_at,
   linked_distribution_id, target_farmer_ids,
+  poster:profiles!announcements_created_by_fkey ( full_name ),
   distribution:distribution_events!announcements_linked_distribution_id_fkey ( program_name, barangay ),
   announcement_reads ( count )
 `;
@@ -46,6 +47,9 @@ const SELECT = `
 function mapAnnouncement(row) {
   return {
     id: row.announcement_id,
+    // The staff member who posted it (staff screens only; farmers see
+    // "MAO Labangan"). Empty when this account can't see the name.
+    postedBy: row.poster?.full_name ?? "",
     title: row.title ?? "",
     body: row.body ?? "",
     date: row.distribution_date ?? "",

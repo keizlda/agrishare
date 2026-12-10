@@ -5,6 +5,7 @@ import { farmSummary } from "./farmers.js";
 
 const SELECT = `
   event_id, program_name, event_date, venue, barangay, barangay_id, funding_source, status, completed_at, remarks, beneficiaries_count, allocation_kg,
+  created_at, updated_at, creator:profiles!distribution_events_created_by_fkey ( full_name ), editor:profiles!distribution_events_updated_by_fkey ( full_name ),
   distribution_event_items ( event_item_id, commodity_id, quantity_allocated, commodities ( name, category, unit ) )
 `;
 
@@ -37,6 +38,12 @@ function mapDistribution(row, summary) {
     remarks: row.remarks ?? "",
     // Total allocation for the barangay (kg), when set.
     allocationKg: numberOrNull(row.allocation_kg),
+    // Who recorded it and who changed it last (staff names; empty when this
+    // account can't see them).
+    createdBy: row.creator?.full_name ?? "",
+    createdAt: row.created_at ?? null,
+    updatedBy: row.editor?.full_name ?? "",
+    updatedAt: row.updated_at ?? null,
     items,
   };
 }

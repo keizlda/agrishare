@@ -88,6 +88,7 @@ export default function PostCard({ post, barangays, menu, onOpen }) {
           <div className="agri-post-author-name">MAO Labangan</div>
           <div className="agri-post-meta">
             <time dateTime={post.postedAt}>{postedLine(post)}</time>
+            {post.postedBy && <span className="agri-post-by"> · Posted by {post.postedBy}</span>}
           </div>
         </div>
         <div className="agri-post-flags">

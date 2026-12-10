@@ -14,6 +14,8 @@ const mapUser = (r) => ({
   createdAt: r.created_at,
   lastSignInAt: r.last_sign_in_at,
   isMe: !!r.is_me,
+  // Super Admin (accounts, Settings, Activity Log) or MAO Staff.
+  isSuperAdmin: !!r.is_super_admin,
 });
 
 export async function listMaoUsers() {
@@ -39,7 +41,14 @@ async function callAccountFn(body) {
 }
 
 // Returns { userId, email, password }: the temporary password is shown once.
-export const createMaoUser = ({ fullName, email, contactNo }) => callAccountFn({ action: "create", fullName, email, contactNo });
+export const createMaoUser = ({ fullName, email, contactNo, superAdmin = false }) => callAccountFn({ action: "create", fullName, email, contactNo, superAdmin });
+
+// Super Admin: another MAO user's level (not your own; one active Super
+// Admin always stays — the database checks both).
+export async function setMaoUserRole(userId, superAdmin) {
+  const { error } = await supabase.rpc("set_mao_user_role", { p_user: userId, p_super: !!superAdmin });
+  if (error) throw error;
+}
 export const resetMaoUserPassword = (userId) => callAccountFn({ action: "reset-password", userId });
 export const disableMaoUser = (userId) => callAccountFn({ action: "disable", userId });
 export const enableMaoUser = (userId) => callAccountFn({ action: "enable", userId });

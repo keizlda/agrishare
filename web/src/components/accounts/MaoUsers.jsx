@@ -7,7 +7,7 @@ import { useEscapeToClose } from "../../hooks/useEscapeToClose.js";
 import { useFitPageSize } from "../../hooks/useFitPageSize.js";
 import { usePagination } from "../../hooks/usePagination.js";
 import { useCardLabels } from "../../hooks/useCardLabels.js";
-import { createMaoUser, deleteMaoUser, disableMaoUser, enableMaoUser, resetMaoUserPassword, updateMaoUserDetails } from "../../lib/api/maoUsers.js";
+import { createMaoUser, deleteMaoUser, disableMaoUser, enableMaoUser, resetMaoUserPassword, setMaoUserRole, updateMaoUserDetails } from "../../lib/api/maoUsers.js";
 import { friendlyError } from "../../lib/friendlyError.js";
 import { formatDateTime } from "../../lib/dates.js";
 import { CONTACT_ERROR, CONTACT_PLACEHOLDER, contactInput, isValidContact } from "../../lib/contact.js";
@@ -25,6 +25,7 @@ export default function MaoUsers({ rows, loadError, onChanged }) {
   const [credentials, setCredentials] = useState(null); // { name, email, password }
   const [toast, setToast] = useState(null);
   const activeCount = (rows ?? []).filter((r) => r.isActive).length;
+  const superCount = (rows ?? []).filter((r) => r.isActive && r.isSuperAdmin).length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -59,11 +60,11 @@ export default function MaoUsers({ rows, loadError, onChanged }) {
       <div className="agri-table-wrap" ref={tableRef}>
         <table className="agri-table agri-table-cards">
           <thead>
-            <tr><th>Name</th><th>Signs in with</th><th>Status</th><th>Last sign-in</th><th aria-label="Actions" /></tr>
+            <tr><th>Name</th><th>Signs in with</th><th>Role</th><th>Status</th><th>Last sign-in</th><th aria-label="Actions" /></tr>
           </thead>
           <tbody>
-            {rows === null && !loadError && <tr><td colSpan={5} className="agri-muted text-center py-4">Loading accounts…</td></tr>}
-            {rows && filtered.length === 0 && <tr><td colSpan={5} className="agri-muted text-center py-4">No MAO users match.</td></tr>}
+            {rows === null && !loadError && <tr><td colSpan={6} className="agri-muted text-center py-4">Loading accounts…</td></tr>}
+            {rows && filtered.length === 0 && <tr><td colSpan={6} className="agri-muted text-center py-4">No MAO users match.</td></tr>}
             {pageItems.map((u) => (
               <tr key={u.id}>
                 <td className="agri-row-title">
@@ -72,6 +73,7 @@ export default function MaoUsers({ rows, loadError, onChanged }) {
                   {u.contactNo && <span className="agri-row-sub">{u.contactNo}</span>}
                 </td>
                 <td>{u.email}</td>
+                <td>{u.isSuperAdmin ? <span className="agri-pill purple">Super Admin</span> : <span className="agri-pill gray">MAO Staff</span>}</td>
                 <td>
                   {u.isActive ? <span className="agri-pill green">Active</span> : <span className="agri-pill gray">Disabled</span>}
                   {u.isActive && u.mustChangePassword && <span className="agri-row-sub">Temporary password</span>}
@@ -103,6 +105,7 @@ export default function MaoUsers({ rows, loadError, onChanged }) {
         <EditUser
           user={editing}
           lastActive={editing.isActive && activeCount <= 1}
+          lastSuper={editing.isSuperAdmin && editing.isActive && superCount <= 1}
           onClose={() => setEditing(null)}
           onDone={(message) => {
             setEditing(null);
@@ -123,7 +126,7 @@ export default function MaoUsers({ rows, loadError, onChanged }) {
 }
 
 function AddUser({ onClose, onSaved }) {
-  const [form, setForm] = useState({ fullName: "", email: "", contactNo: "" });
+  const [form, setForm] = useState({ fullName: "", email: "", contactNo: "", superAdmin: false });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -163,6 +166,7 @@ function AddUser({ onClose, onSaved }) {
         <div className="agri-modal-body">
           {error && <div className="agri-pill red" role="alert" style={{ display: "block", marginBottom: 12, padding: "8px 12px" }}>{error}</div>}
           <UserFields form={form} errors={errors} update={update} disabled={saving} withEmail />
+          <RoleField value={form.superAdmin} onChange={(v) => update("superAdmin", v)} disabled={saving} />
           <div className="agri-muted" style={{ fontSize: "0.78rem" }}>A temporary password is made for them; they must change it the first time they sign in.</div>
         </div>
         <div className="agri-modal-footer">
@@ -170,6 +174,20 @@ function AddUser({ onClose, onSaved }) {
           <button type="submit" className="btn btn-agri-primary" disabled={saving}>{saving ? "Creating…" : "Create account"}</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// Super Admin (accounts, Settings, Activity Log) or MAO Staff (everything else).
+function RoleField({ value, onChange, disabled, note = "" }) {
+  return (
+    <div className="mb-3">
+      <label className="agri-form-label" htmlFor="mao-role">Role</label>
+      <select id="mao-role" className="form-select" value={value ? "super" : "staff"} onChange={(e) => onChange(e.target.value === "super")} disabled={disabled}>
+        <option value="staff">MAO Staff</option>
+        <option value="super">Super Admin</option>
+      </select>
+      <div className="agri-field-hint">{note || "Only a Super Admin manages accounts, Settings and the Activity Log; MAO Staff do everything else."}</div>
     </div>
   );
 }
@@ -197,8 +215,8 @@ function UserFields({ form, errors, update, disabled, withEmail = false }) {
 // Name and number; the account (new password, disable / enable); Delete on
 // the left. Your own account and the last active one can't be disabled or
 // deleted.
-function EditUser({ user, lastActive, onClose, onDone, onNewPassword }) {
-  const [form, setForm] = useState({ fullName: user.name ?? "", contactNo: user.contactNo ?? "" });
+function EditUser({ user, lastActive, lastSuper = false, onClose, onDone, onNewPassword }) {
+  const [form, setForm] = useState({ fullName: user.name ?? "", contactNo: user.contactNo ?? "", superAdmin: user.isSuperAdmin });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -218,15 +236,17 @@ function EditUser({ user, lastActive, onClose, onDone, onNewPassword }) {
     setErrors(next);
     if (Object.keys(next).length) return;
     const name = form.fullName.trim().replace(/\s+/g, " ");
-    if (name === (user.name ?? "") && form.contactNo === (user.contactNo ?? "")) {
+    const roleChanged = form.superAdmin !== user.isSuperAdmin;
+    if (name === (user.name ?? "") && form.contactNo === (user.contactNo ?? "") && !roleChanged) {
       onClose();
       return;
     }
     setBusy(true);
     setError("");
     try {
-      await updateMaoUserDetails(user.id, form);
-      onDone(`Saved: ${name}.`);
+      if (name !== (user.name ?? "") || form.contactNo !== (user.contactNo ?? "")) await updateMaoUserDetails(user.id, form);
+      if (roleChanged) await setMaoUserRole(user.id, form.superAdmin);
+      onDone(roleChanged ? `Saved: ${name} is now ${form.superAdmin ? "a Super Admin" : "MAO Staff"}.` : `Saved: ${name}.`);
     } catch (err) {
       setError(friendlyError(err, "Couldn't save the changes."));
     } finally {
@@ -271,6 +291,12 @@ function EditUser({ user, lastActive, onClose, onDone, onNewPassword }) {
           <div className="agri-modal-body">
             {error && <div className="agri-pill red" role="alert" style={{ display: "block", marginBottom: 12, padding: "8px 12px" }}>{error}</div>}
             <UserFields form={form} errors={errors} update={update} disabled={busy} />
+            <RoleField
+              value={form.superAdmin}
+              onChange={(v) => update("superAdmin", v)}
+              disabled={busy || user.isMe || (user.isSuperAdmin && lastSuper)}
+              note={user.isMe ? "You can't change your own level." : user.isSuperAdmin && lastSuper ? "There must always be at least one active Super Admin." : ""}
+            />
             <div className="agri-entry-section">
               <div style={{ minWidth: 0 }}>
                 <div className="agri-form-label" style={{ marginBottom: 2 }}>Sign-in</div>

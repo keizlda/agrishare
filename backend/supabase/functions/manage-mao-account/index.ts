@@ -46,12 +46,13 @@ Deno.serve(async (req) => {
     const { data: callerData, error: callerErr } = await admin.auth.getUser(jwt);
     if (callerErr || !callerData?.user) return jsonResponse({ error: "Invalid session." }, 401);
     const callerId = callerData.user.id;
-    const { data: caller, error: callerProfileErr } = await admin.from("profiles").select("role, is_active, deleted_at, full_name").eq("id", callerId).single();
+    const { data: caller, error: callerProfileErr } = await admin.from("profiles").select("role, is_active, deleted_at, full_name, is_super_admin").eq("id", callerId).single();
     if (callerProfileErr || !caller) {
       return jsonResponse({ error: `Couldn't verify your account role: ${callerProfileErr?.message ?? "no profile found for this account"}.` }, 500);
     }
-    if (caller.role !== "mao_admin" || !caller.is_active || caller.deleted_at) {
-      return jsonResponse({ error: "Only the MAO Admin can manage MAO user accounts." }, 403);
+    // Only a Super Admin manages MAO user accounts (MAO Staff can't).
+    if (caller.role !== "mao_admin" || !caller.is_active || caller.deleted_at || !caller.is_super_admin) {
+      return jsonResponse({ error: "Only the Super Admin can manage MAO user accounts." }, 403);
     }
 
     const body = await req.json();
@@ -80,8 +81,10 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: taken ? "An account with this email already exists." : createErr?.message ?? "Couldn't create the account." }, taken ? 409 : 500);
       }
       // A temporary password: they must change it before using the system.
-      await admin.from("profiles").update({ must_change_password: true }).eq("id", created.user.id);
-      await log("insert", created.user.id, `MAO user account created: ${fullName}`, { new: { full_name: fullName, email } });
+      // The level chosen in the form (MAO Staff unless Super Admin is chosen).
+      const superAdmin = body.superAdmin === true;
+      await admin.from("profiles").update({ must_change_password: true, is_super_admin: superAdmin }).eq("id", created.user.id);
+      await log("insert", created.user.id, `MAO user account created by ${caller.full_name ?? "the Super Admin"}: ${fullName} (${superAdmin ? "Super Admin" : "MAO Staff"})`, { new: { full_name: fullName, email, is_super_admin: superAdmin } });
       return jsonResponse({ userId: created.user.id, email, password });
     }
 

@@ -40,12 +40,13 @@ Deno.serve(async (req) => {
     if (!jwt) return jsonResponse({ error: "Missing Authorization header." }, 401);
     const { data: callerData, error: callerErr } = await admin.auth.getUser(jwt);
     if (callerErr || !callerData?.user) return jsonResponse({ error: "Invalid session." }, 401);
-    const { data: caller, error: callerProfileErr } = await admin.from("profiles").select("role, is_active, deleted_at").eq("id", callerData.user.id).single();
+    const { data: caller, error: callerProfileErr } = await admin.from("profiles").select("role, is_active, deleted_at, is_super_admin").eq("id", callerData.user.id).single();
     if (callerProfileErr || !caller) {
       return jsonResponse({ error: `Couldn't verify your account role: ${callerProfileErr?.message ?? "no profile found for this account"}.` }, 500);
     }
-    if (caller.role !== "mao_admin" || !caller.is_active || caller.deleted_at) {
-      return jsonResponse({ error: "Only the MAO Admin can manage Farmers' Association President accounts." }, 403);
+    // Only a Super Admin manages Farmers' Association President accounts.
+    if (caller.role !== "mao_admin" || !caller.is_active || caller.deleted_at || !caller.is_super_admin) {
+      return jsonResponse({ error: "Only the Super Admin can manage Farmers' Association President accounts." }, 403);
     }
 
     const body = await req.json();

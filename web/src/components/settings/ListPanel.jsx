@@ -27,7 +27,9 @@ const PLACEHOLDERS = {
 
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
-export default function ListPanel({ panel, entries, barangays, usage, onChanged }) {
+// readOnly (MAO Staff): the list without Add or Edit — only the Super Admin
+// changes the lists.
+export default function ListPanel({ panel, entries, barangays, usage, onChanged, readOnly = false }) {
   const { kind, perBarangay } = panel;
   const [search, setSearch] = useState("");
   const [barangayId, setBarangayId] = useState("all");
@@ -56,11 +58,13 @@ export default function ListPanel({ panel, entries, barangays, usage, onChanged 
       <div className="agri-settings-head">
         <div style={{ minWidth: 0 }}>
           <h2 className="agri-settings-title">{panel.title}</h2>
-          <div className="agri-muted agri-settings-desc">{panel.description}</div>
+          <div className="agri-muted agri-settings-desc">{panel.description}{readOnly ? " Only the Super Admin can change this list." : ""}</div>
         </div>
-        <button type="button" className="btn btn-agri-primary d-flex align-items-center gap-2" onClick={() => setEditing({})} disabled={!entries}>
-          <Plus size={16} /> {panel.add}
-        </button>
+        {!readOnly && (
+          <button type="button" className="btn btn-agri-primary d-flex align-items-center gap-2" onClick={() => setEditing({})} disabled={!entries}>
+            <Plus size={16} /> {panel.add}
+          </button>
+        )}
       </div>
 
       <div className="agri-toolbar">
@@ -104,9 +108,11 @@ export default function ListPanel({ panel, entries, barangays, usage, onChanged 
                   {perBarangay && <td><span className="agri-pill green">{barangayName(entry.barangayId)}</span></td>}
                   <td className="text-end">{uses}</td>
                   <td className="text-end">
-                    <button type="button" className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" onClick={() => setEditing(entry)} aria-label={`Edit ${entry.name}`}>
-                      <Pencil size={14} /> Edit
-                    </button>
+                    {!readOnly && (
+                      <button type="button" className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" onClick={() => setEditing(entry)} aria-label={`Edit ${entry.name}`}>
+                        <Pencil size={14} /> Edit
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

@@ -58,7 +58,7 @@ function readSwitchNotice() {
 async function loadProfile(authUser) {
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, full_name, contact_no, barangay_id, must_change_password, is_active, deleted_at, barangays!profiles_barangay_id_fkey ( name )")
+    .select("role, full_name, contact_no, barangay_id, must_change_password, is_active, deleted_at, is_super_admin, barangays!profiles_barangay_id_fkey ( name )")
     .eq("id", authUser.id)
     .single();
   if (error) throw error;
@@ -76,7 +76,10 @@ async function loadProfile(authUser) {
     email: authUser.email,
     name: profile.full_name,
     role,
-    roleLabel: ROLE_DISPLAY[role] ?? role,
+    // MAO accounts: the Super Admin (accounts, Settings, Activity Log) or
+    // MAO Staff (everything else). `role` stays "MAO Admin" for both.
+    isSuperAdmin: role === "MAO Admin" && !!profile.is_super_admin,
+    roleLabel: role === "MAO Admin" ? (profile.is_super_admin ? "MAO Super Admin" : "MAO Staff") : ROLE_DISPLAY[role] ?? role,
     // A Farmers' Association President's barangay: everything they see is
     // that barangay's (the database enforces it).
     barangayId: profile.barangay_id ?? null,

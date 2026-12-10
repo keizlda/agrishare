@@ -151,6 +151,13 @@ export default function FarmerProfileDrawer({ farmer, showAccount, canSetLocatio
           <ProfileSection title="Affiliation & Status">
             <Info label="Farmers' Association" value={f.orgAffiliation} />
             <Info label="Status" value={f.status} />
+            {(f.createdBy || f.updatedBy) && (
+              <Info
+                label="Record"
+                wide
+                value={[f.createdBy && `Added by ${f.createdBy}${f.dateRegistered ? ` on ${formatDate(f.dateRegistered)}` : ""}`, f.updatedBy && `Last edited by ${f.updatedBy}${f.updatedAt ? ` on ${formatDate(f.updatedAt)}` : ""}`].filter(Boolean).join(" · ")}
+              />
+            )}
           </ProfileSection>
 
           {showAccount && (

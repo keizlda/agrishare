@@ -14,7 +14,8 @@ export function isValidRsbsaFormat(rsbsaNo) {
 
 const SELECT = `
   farmer_id, profile_id, deleted_at, rsbsa_no, surname, first_name, middle_name, sex, birth_date, contact_no,
-  household_head, household_members, org_affiliation, association_id, status, created_at,
+  household_head, household_members, org_affiliation, association_id, status, created_at, updated_at,
+  creator:profiles!farmers_created_by_fkey ( full_name ), editor:profiles!farmers_updated_by_fkey ( full_name ),
   profiles!profile_id ( avatar_url, role ),
   addresses ( street, sitio_id, barangay, barangay_id, municipality, province ),
   farm_parcels ( parcel_id, parcel_no, barangay_id, barangays ( name, center_lat, center_lng ), farm_location, sitio_id, farm_size_hectares, ownership_type, is_pcic_insured, livestock_details, farm_latitude, farm_longitude, farm_location_source, farm_location_set_at, crops ( crop_type, crop_type_id ) ),
@@ -156,6 +157,10 @@ function mapFarmer(row) {
     associationId: row.association_id ?? null,
     status: dbStatusToLabel(row.status),
     dateRegistered: row.created_at?.slice(0, 10),
+    // Staff who added it / changed it last (empty when unknown or not visible).
+    createdBy: row.creator?.full_name ?? "",
+    updatedBy: row.editor?.full_name ?? "",
+    updatedAt: row.updated_at ?? null,
   };
 }
 

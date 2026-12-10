@@ -42,7 +42,9 @@ function sectionFrom(params) {
   const tab = params.get("tab");
   const list = params.get("list");
   if (tab === "fa" || tab === "mao") return tab; // older links
-  if (tab === "accounts") return list === "mao" ? "mao" : "fa";
+  if (list === "mao" || list === "mao-users") return "mao";
+  if (list === "fa" || list === "fa-presidents") return "fa";
+  if (tab === "accounts") return "fa";
   if (tab === "lists") return LIST_KEYS.includes(list) ? list : "barangays";
   return "general";
 }
@@ -87,8 +89,19 @@ const NO_USAGE = { sitios: {}, associations: {}, farmerTypes: {}, barangays: {},
 // Left: the grouped menu with counts (stacked above the content on phones).
 // Right: one list or account table at a time, or the General settings.
 function MaoSettings() {
+  const { user } = useAuth();
+  // The Super Admin: the Accounts group, office info and changing the lists.
+  // MAO Staff see the lists (read-only) and their own password.
+  const isSuper = !!user?.isSuperAdmin;
   const [params, setParams] = useSearchParams();
-  const section = sectionFrom(params);
+  const asked = sectionFrom(params);
+  const blocked = !isSuper && (asked === "fa" || asked === "mao");
+  const section = blocked ? "barangays" : asked;
+  // An account page opened by MAO Staff (e.g. ?list=mao-users): back to the
+  // first list they can see.
+  useEffect(() => {
+    if (blocked) setParams(paramsFor("barangays"), { replace: true });
+  }, [blocked, setParams]);
   const [lists, setLists] = useState(null);
   const [usage, setUsage] = useState(NO_USAGE);
   const [listsError, setListsError] = useState("");
@@ -117,9 +130,11 @@ function MaoSettings() {
   );
   useEffect(() => {
     loadLists();
-    loadFa();
-    loadMao();
-  }, [loadLists, loadFa, loadMao]);
+    if (isSuper) {
+      loadFa();
+      loadMao();
+    }
+  }, [loadLists, loadFa, loadMao, isSuper]);
 
   const barangays = lists?.barangays ?? [];
   const counts = {
@@ -140,7 +155,7 @@ function MaoSettings() {
         <button type="button" className="btn btn-sm btn-outline-secondary mt-3" onClick={loadLists}>Try again</button>
       </div>
     ) : (
-      <ListPanel key={section} panel={panel} entries={lists?.[panel.kind] ?? null} barangays={barangays} usage={usage[panel.kind]} onChanged={loadLists} />
+      <ListPanel key={section} panel={panel} entries={lists?.[panel.kind] ?? null} barangays={barangays} usage={usage[panel.kind]} onChanged={loadLists} readOnly={!isSuper} />
     );
   } else if (section === "fa") {
     content = <FaPresidents rows={fa} barangays={barangays} loadError={faError} onChanged={() => { loadFa(); loadLists(); }} />;
@@ -150,7 +165,7 @@ function MaoSettings() {
     content = (
       <div className="agri-settings-scroll">
         <div className="agri-settings-grid">
-          <GeneralInformation />
+          <GeneralInformation readOnly={!isSuper} />
           <ChangePassword />
         </div>
       </div>
@@ -160,7 +175,7 @@ function MaoSettings() {
   return (
     <div className="agri-fill-root agri-settings">
       <nav className="agri-card agri-settings-menu" aria-label="Settings">
-        {MENU.map((g) => (
+        {MENU.filter((g) => isSuper || g.group !== "Accounts").map((g) => (
           <div key={g.group} className="agri-settings-group">
             <div className="agri-settings-group-label">{g.group}</div>
             {g.items.map(({ key, label, icon: Icon }) => {
@@ -194,7 +209,7 @@ function fiscalYears(saved) {
   return saved && !years.includes(String(saved)) ? [String(saved), ...years] : years;
 }
 
-function GeneralInformation() {
+function GeneralInformation({ readOnly = false }) {
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -254,6 +269,8 @@ function GeneralInformation() {
         <div className="agri-muted" style={{ fontSize: "0.85rem" }}>Loading…</div>
       ) : !form ? null : (
         <form onSubmit={handleSave}>
+          {readOnly && <div className="agri-field-hint" style={{ marginBottom: 10 }}>Only the Super Admin can change the office information.</div>}
+          <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="row g-3">
             <Field label="LGU / Office Name" col={6}>
               <input className="form-control" value={form.lguName} onChange={(e) => update("lguName", e.target.value)} />
@@ -301,9 +318,12 @@ function GeneralInformation() {
               )}
             </Field>
           </div>
-          <button type="submit" className="btn btn-agri-primary d-flex align-items-center gap-2 mt-4" disabled={saving}>
-            <Save size={16} /> {saving ? "Saving…" : saved ? "Saved!" : "Save Changes"}
-          </button>
+          </fieldset>
+          {!readOnly && (
+            <button type="submit" className="btn btn-agri-primary d-flex align-items-center gap-2 mt-4" disabled={saving}>
+              <Save size={16} /> {saving ? "Saving…" : saved ? "Saved!" : "Save Changes"}
+            </button>
+          )}
         </form>
       )}
 
