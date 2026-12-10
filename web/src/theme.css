@@ -5320,11 +5320,29 @@ table.agri-table.agri-vinbox-table tr.agri-row-link.selected > td:first-child {
 }
 .agri-farm-card-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 0.86rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+}
+/* The farm's barangay, highlighted next to "Farm N". */
+.agri-farm-brgy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border: 1px solid var(--agri-primary);
+  border-radius: 999px;
+  background: var(--agri-primary-light);
+  color: var(--agri-primary-darker);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.agri-farm-brgy svg {
+  flex: none;
+  color: var(--agri-primary-dark);
 }
 /* Farmer profile: each farm's lot on a small map. */
 .agri-farm-map {

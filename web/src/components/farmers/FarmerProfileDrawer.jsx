@@ -312,10 +312,10 @@ function ProfileSection({ title, children }) {
   );
 }
 
-// One farm (Farm 1, Farm 2…): its barangay, sitio/purok, size, ownership,
-// PCIC, and its lot on a small map with the pin. The MAO Admin sets or moves
-// the pin by clicking the map, then Save location; a farm with no pin shows
-// "No location yet" and "Set location".
+// One farm (Farm 1, Farm 2…): its barangay (highlighted), sitio/purok, size,
+// ownership, PCIC, and its lot on a small map with the pin. A pin comes from
+// an approved proof of planting; the MAO Admin can move it by clicking the
+// map, then Save location. A farm with no pin shows "No location yet".
 function FarmCard({ farm, canSetLocation, onSaved }) {
   const hasPoint = farm.latitude != null && farm.longitude != null;
   const point = hasPoint ? { lat: farm.latitude, lng: farm.longitude } : null;
@@ -345,7 +345,10 @@ function FarmCard({ farm, canSetLocation, onSaved }) {
     <div className="agri-farm-card" style={{ gridColumn: "1 / -1" }} role="group" aria-label={`Farm ${farm.no}`}>
       <div className="agri-farm-card-head">
         <strong>Farm {farm.no}</strong>
-        <span className="agri-muted">{farm.barangayName ? `Barangay ${farm.barangayName}` : DASH}</span>
+        <span className="agri-farm-brgy">
+          <MapPin size={14} aria-hidden="true" />
+          {farm.barangayName ? `Barangay ${farm.barangayName}` : DASH}
+        </span>
       </div>
       <div className="agri-kv-grid">
         <Info label="Sitio / Purok" value={farm.location} />
@@ -363,7 +366,10 @@ function FarmCard({ farm, canSetLocation, onSaved }) {
                 <a href={`https://www.google.com/maps?q=${farm.latitude},${farm.longitude}`} target="_blank" rel="noreferrer">See on map</a>
               </>
             ) : (
-              "No location yet"
+              <>
+                No location yet
+                <span className="agri-muted" style={{ display: "block", fontSize: "0.78rem" }}>It's added when the farmer's proof of planting is approved.</span>
+              </>
             )
           }
         />
@@ -379,11 +385,11 @@ function FarmCard({ farm, canSetLocation, onSaved }) {
           />
         </Suspense>
       )}
-      {canSetLocation && (
+      {canSetLocation && hasPoint && (
         <div className="agri-farm-map-actions">
           {placing === null ? (
             <button type="button" className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" onClick={() => { setPlacing({}); setMessage(null); }}>
-              <MapPin size={14} /> {hasPoint ? "Move pin" : "Set location"}
+              <MapPin size={14} /> Move pin
             </button>
           ) : (
             <>
