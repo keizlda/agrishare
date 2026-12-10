@@ -42,9 +42,14 @@ from n where n.parcel_id = p.parcel_id and p.parcel_no is distinct from n.rn;
 
 alter table public.crop_validations add column if not exists parcel_id bigint references public.farm_parcels(parcel_id) on delete set null;
 create index if not exists crop_validations_parcel_id_idx on public.crop_validations (parcel_id);
+-- A data fill, not an edit: no Activity Log entry or notification per row.
+alter table public.crop_validations disable trigger audit_crop_validations;
+alter table public.crop_validations disable trigger notify_crop_validation_change;
 update public.crop_validations v
 set parcel_id = (select p.parcel_id from public.farm_parcels p where p.farmer_id = v.farmer_id order by p.parcel_no, p.parcel_id limit 1)
 where v.parcel_id is null;
+alter table public.crop_validations enable trigger audit_crop_validations;
+alter table public.crop_validations enable trigger notify_crop_validation_change;
 
 -- The size of a farmer's farms in one barangay; all their farms when they
 -- have none there (or no barangay is given).

@@ -130,15 +130,20 @@ alter table public.commodities enable trigger commodity_rate_guard;
 alter table public.commodities enable trigger audit_commodities;
 alter table public.commodities enable trigger log_commodity_rate_change;
 
+-- A data fill, not an edit: no Activity Log entry per row either.
 alter table public.distribution_event_items disable trigger check_whole_unit_quantity;
+alter table public.distribution_event_items disable trigger audit_distribution_event_items;
 update public.distribution_event_items i set unit_id = c.unit_id from public.commodities c where c.commodity_id = i.commodity_id and i.unit_id is null;
 alter table public.distribution_event_items enable trigger check_whole_unit_quantity;
+alter table public.distribution_event_items enable trigger audit_distribution_event_items;
 alter table public.distribution_claims disable trigger check_whole_unit_quantity;
+alter table public.distribution_claims disable trigger audit_distribution_claims;
 update public.distribution_claims d set unit_id = coalesce(
   (select i.unit_id from public.distribution_event_items i where i.event_id = d.event_id and i.commodity_id = d.commodity_id limit 1),
   (select c.unit_id from public.commodities c where c.commodity_id = d.commodity_id))
 where d.unit_id is null;
 alter table public.distribution_claims enable trigger check_whole_unit_quantity;
+alter table public.distribution_claims enable trigger audit_distribution_claims;
 
 -- "5 bags of Urea" — the claim's own unit.
 create or replace function public.distribution_claim_item_text(p_quantity numeric, p_commodity_id bigint, p_unit_id bigint)
