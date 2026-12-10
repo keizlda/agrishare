@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail, Sprout, User } from "lucide-react";
-import { useAuth } from "../context/AuthContext.jsx";
+import { ACCOUNT_DISABLED, useAuth } from "../context/AuthContext.jsx";
 import { friendlyError, SESSION_EXPIRED_MESSAGE } from "../lib/friendlyError.js";
 import loginBg from "../assets/login-bg.jpg";
 import daSeal from "../assets/da-seal.png";
@@ -35,7 +35,13 @@ export default function Login() {
       await login(/^\d{6}$/.test(id) ? `${id}@farmers.agrishare.ph` : id, password);
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err.message === "Invalid login credentials" ? "Incorrect email, login ID or password." : friendlyError(err, "Couldn't sign in. Please try again."));
+      setError(
+        err.message === "Invalid login credentials"
+          ? "Incorrect email, login ID or password."
+          : /banned/i.test(err.message ?? "")
+            ? ACCOUNT_DISABLED
+            : friendlyError(err, "Couldn't sign in. Please try again."),
+      );
     } finally {
       setSubmitting(false);
     }

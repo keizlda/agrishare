@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, KeyRound, ListChecks, Save, SlidersHorizontal, UserCog } from "lucide-react";
+import { Eye, EyeOff, KeyRound, ListChecks, Save, SlidersHorizontal, UserCog, Users } from "lucide-react";
 import Toast from "../components/ui/Toast.jsx";
 import ManagedLists from "../components/lists/ManagedLists.jsx";
 import FaPresidents from "../components/accounts/FaPresidents.jsx";
+import MaoUsers from "../components/accounts/MaoUsers.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { supabase } from "../lib/supabaseClient.js";
 import { getOrgSettings, updateOrgSettings } from "../lib/api/orgSettings.js";
@@ -17,13 +18,26 @@ export default function Settings() {
   // sitios/puroks, farmers' associations, crops) and the Farmers'
   // Association President accounts. ?tab=lists / ?tab=fa open the others.
   const [params, setParams] = useSearchParams();
-  const tab = ["lists", "fa"].includes(params.get("tab")) ? params.get("tab") : "general";
+  const tab = ["lists", "fa", "mao"].includes(params.get("tab")) ? params.get("tab") : "general";
 
   // General Information is org-wide config (MAO-only); Change Password is
   // per-user, so FA President reaches this same page for just that.
   if (!isMAO) {
     return (
       <div style={{ maxWidth: 420 }}>
+        <ChangePassword />
+      </div>
+    );
+  }
+
+  // A new MAO user with a temporary password: nothing else until it's changed.
+  if (user?.mustChangePassword) {
+    return (
+      <div style={{ maxWidth: 440 }}>
+        <div className="agri-warning-box" role="status" style={{ marginBottom: 12 }}>
+          <KeyRound size={16} style={{ flexShrink: 0 }} />
+          <div>You&apos;re signed in with a temporary password. Set your own password to continue.</div>
+        </div>
         <ChangePassword />
       </div>
     );
@@ -41,11 +55,16 @@ export default function Settings() {
         <button type="button" role="tab" aria-selected={tab === "fa"} className={`agri-tab${tab === "fa" ? " active" : ""}`} onClick={() => setParams({ tab: "fa" }, { replace: true })}>
           <UserCog size={14} /> Farmers&apos; Association Presidents
         </button>
+        <button type="button" role="tab" aria-selected={tab === "mao"} className={`agri-tab${tab === "mao" ? " active" : ""}`} onClick={() => setParams({ tab: "mao" }, { replace: true })}>
+          <Users size={14} /> MAO Users
+        </button>
       </div>
       {tab === "lists" ? (
         <ManagedLists />
       ) : tab === "fa" ? (
         <FaPresidents />
+      ) : tab === "mao" ? (
+        <MaoUsers />
       ) : (
         <div className="agri-settings-scroll">
           <div className="agri-settings-grid">

@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
 
     const { data: callerProfile, error: callerProfileErr } = await admin
       .from("profiles")
-      .select("role")
+      .select("role, is_active, deleted_at")
       .eq("id", callerData.user.id)
       .single();
     // Kept separate from the role check below: a failed lookup (missing
@@ -69,6 +69,10 @@ Deno.serve(async (req) => {
     }
     if (callerProfile.role !== "mao_admin") {
       return jsonResponse({ error: `Only MAO Admin can manage farmer accounts (your role: ${callerProfile.role}).` }, 403);
+    }
+    // A disabled or deleted MAO account (its session may not have expired yet).
+    if (!callerProfile.is_active || callerProfile.deleted_at) {
+      return jsonResponse({ error: "This account has been disabled." }, 403);
     }
 
     const body = await req.json();

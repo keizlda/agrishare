@@ -27,6 +27,7 @@ const ROLE_PROFILES = {
 };
 
 const NO_ACCESS = "This account does not have access to the AgriShare web console.";
+export const ACCOUNT_DISABLED = "This account has been disabled. Ask the MAO Admin to turn it back on.";
 
 // Multi-tab sign-in. Every tab shares one saved session (localStorage). When
 // another tab signs in as a different account, this tab's requests would go
@@ -57,10 +58,12 @@ function readSwitchNotice() {
 async function loadProfile(authUser) {
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, full_name, contact_no, barangay_id, must_change_password, barangays!profiles_barangay_id_fkey ( name )")
+    .select("role, full_name, contact_no, barangay_id, must_change_password, is_active, deleted_at, barangays!profiles_barangay_id_fkey ( name )")
     .eq("id", authUser.id)
     .single();
   if (error) throw error;
+  // A disabled or deleted staff account (its session may not have expired yet).
+  if (profile.is_active === false || profile.deleted_at) throw new Error(ACCOUNT_DISABLED);
 
   const role = ROLE_LABELS[profile.role];
   if (!role) {
@@ -88,7 +91,7 @@ async function loadProfile(authUser) {
 // profile, session no longer accepted) — as opposed to no connection or a
 // server hiccup, where the session should be kept for a retry.
 function isAccessProblem(err) {
-  return err?.message === NO_ACCESS || err?.code === "PGRST116" || isSessionError(err);
+  return err?.message === NO_ACCESS || err?.message === ACCOUNT_DISABLED || err?.code === "PGRST116" || isSessionError(err);
 }
 
 export function AuthProvider({ children }) {

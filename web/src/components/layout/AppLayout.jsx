@@ -68,6 +68,12 @@ export default function AppLayout() {
     return <Navigate to="/" replace />;
   }
 
+  // A new MAO user (or one given a new password) signs in with a temporary
+  // password: Settings → Change Password is the only page until it's changed.
+  if (user?.role === "MAO Admin" && user.mustChangePassword && section !== "/settings") {
+    return <Navigate to="/settings" replace />;
+  }
+
   // Mobile gets its own shell entirely (bottom tabs, app-style navigation)
   // rather than a reflowed version of the desktop one — desktop's branch
   // below is untouched from before this split existed.
