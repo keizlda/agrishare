@@ -64,28 +64,6 @@ const FILL_QUERY = "(min-width: 1280px) and (min-height: 620px), (min-width: 102
 
 // Full-height layout (desktop): chart + validation, then the three
 // list/action cards — see the "Dashboard" section of theme.css.
-// Female and male farmers, with their share: one bar split in two.
-function SexSplit({ female, male }) {
-  const total = female + male;
-  const share = (n) => (total ? Math.round((n / total) * 100) : 0);
-  return (
-    <div className="agri-dash-sex" role="group" aria-label="Farmers by sex">
-      <div className="agri-dash-sex-head">
-        <span className="agri-dash-sex-label"><span className="agri-dash-sex-dot female" />Female <strong>{female.toLocaleString()}</strong> <span className="agri-muted">({share(female)}%)</span></span>
-        <span className="agri-dash-sex-label"><span className="agri-dash-sex-dot male" />Male <strong>{male.toLocaleString()}</strong> <span className="agri-muted">({share(male)}%)</span></span>
-      </div>
-      <div className="agri-dash-sex-bar" role="img" aria-label={`${female} female (${share(female)}%), ${male} male (${share(male)}%)`}>
-        {total > 0 ? (
-          <>
-            <div className="agri-dash-sex-part female" style={{ width: `${(female / total) * 100}%` }} />
-            <div className="agri-dash-sex-part male" style={{ width: `${(male / total) * 100}%` }} />
-          </>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -138,10 +116,6 @@ export default function Dashboard() {
   }, [isMAO]);
 
   const stats = computeFarmerStats(farmers);
-  // Female and male farmers (the barangay chosen above; a Farmers'
-  // Association President's own barangay).
-  const female = farmers.filter((f) => f.sex === "Female").length;
-  const male = farmers.filter((f) => f.sex === "Male").length;
   const subStats = computeSubmissionStats(submissions);
   const pct = (n) => (subStats.total ? Math.round((n / subStats.total) * 100) : 0);
   const donutData = subStats.total
@@ -283,7 +257,6 @@ export default function Dashboard() {
                 <MiniStat icon={Truck} color="purple" label="Total Distributions" value={distributions.length.toLocaleString()} sub="All time" />
               </div>
             </div>
-            <SexSplit female={female} male={male} />
           </div>
         </div>
 
